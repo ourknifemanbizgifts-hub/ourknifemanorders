@@ -10,10 +10,9 @@ Three pages:
 
 ## Deploy on Netlify (about 10 minutes)
 
-1. Unzip this folder. In Netlify choose **Add new site → Deploy manually** and drag the whole folder in.
-   Or put it in a GitHub repo and use **Import from Git**. Either way Netlify reads `netlify.toml`.
-   Note: drag-and-drop deploys skip Functions in some accounts. If `/api/catalog` shows "Page not found" after deploying,
-   use the Git route or the Netlify CLI (`npm i -g netlify-cli`, then `netlify deploy --prod` inside the folder).
+1. Put the unzipped files in a private GitHub repo, then in Netlify use **Add new project → Import an existing project → GitHub**.
+   Don't use Netlify's drag-and-drop deploy: it skips the server part (Functions), and checkout won't work.
+   Developers can use the Netlify CLI instead (`npm i -g netlify-cli`, then `netlify deploy --prod` inside the folder).
 2. **Site configuration → Environment variables**, add:
    - `REP_PASSWORD`: the password you and Curtis will use. Make it long.
    - `PURGE_DAYS` (optional): days before unentered card details are deleted automatically. Default 14.
@@ -51,7 +50,14 @@ Customers can't change prices: the server re-prices every cart from the catalog.
   The server only ever stores the locked version.
 - The private key is generated in your browser and never uploaded. Someone who gets into the Netlify account or learns
   the rep password still can't read cards without the key file.
-- Card details are deleted when an order is marked entered or cancelled, and automatically after `PURGE_DAYS`.
+- Two encrypted copies are made at checkout: the order copy (card number, expiration, name and the security code) and the
+  saved-card copy (number, expiration and name only, no security code).
+- The order copy, including the security code, is deleted when the order is marked entered or cancelled, and automatically
+  after `PURGE_DAYS`.
+- The saved-card copy is kept on file indefinitely under the **Saved cards** tab, so returning customers don't have to
+  re-type their card number. The security code is never saved; you collect it again when you place a repeat order, or use
+  Cutco's card-on-file for a returning customer. Storing the security code long-term isn't allowed under card rules (PCI),
+  which is why it's dropped. Remove a saved card any time from the Saved cards tab.
 - The checkout key can't be swapped once it's set, so someone with the password can't quietly redirect cards to their own key.
   To replace it on purpose, set `ALLOW_KEY_RESET=true`, redeploy, create the new key, then remove the variable and redeploy again.
   Cards locked with the old key need the old file.

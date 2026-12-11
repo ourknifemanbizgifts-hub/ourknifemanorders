@@ -74,12 +74,17 @@ $("#form").addEventListener("submit", async (e) => {
 
   const btn = $("#submit"); btn.disabled = true; btn.textContent = "Securing and sending…";
   try {
+    // payment goes to the order (with the security code) and is purged once the order is entered.
+    // vaultCard has no security code and is what's kept on file for next time.
     const payment = await encryptFor(publicKey.jwk, publicKey.fingerprint, {
       number, exp: v("ccexp"), cvc: v("cccvc"), name: v("ccname"),
     });
+    const vaultCard = await encryptFor(publicKey.jwk, publicKey.fingerprint, {
+      number, exp: v("ccexp"), name: v("ccname"),
+    });
     const res = await api(`carts/${cartId}/submit`, { method: "POST", body: {
       lines: lines.map(({ id, color, qty, custom }) => ({ id, color, qty, custom })),
-      payment, cardLast4: number.slice(-4), cardBrand: cardBrand(number),
+      payment, vaultCard, cardLast4: number.slice(-4), cardBrand: cardBrand(number),
       customer: {
         firstName: v("firstName"), lastName: v("lastName"), email: v("email"), phone: v("phone"),
         shipping, billingSameAsShipping: same, billing, notes: v("notes"),

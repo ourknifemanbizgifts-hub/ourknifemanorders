@@ -38,6 +38,7 @@ $("#tabs").addEventListener("click", (e) => {
   $$("[data-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
   if (b.dataset.tab === "orders") loadOrders();
   if (b.dataset.tab === "links") loadLinks();
+  if (b.dataset.tab === "saved") loadVault();
 });
 
 // ---------- build ----------
@@ -198,10 +199,12 @@ $("#orders").addEventListener("click", async (e) => {
     drawOrders(); $(`.order[data-id="${o.id}"]`).open = true;
   } else if (e.target.closest(".mark-entered") || e.target.closest(".mark-cancel")) {
     const status = e.target.closest(".mark-entered") ? "entered" : "cancelled";
-    if (!confirm(status === "entered" ? "Mark as entered in Cutco? The card details will be permanently deleted." : "Cancel this order? The card details will be permanently deleted.")) return;
+    if (!confirm(status === "entered"
+      ? "Mark as entered in Cutco? The security code is deleted now. The card stays on file under Saved cards."
+      : "Cancel this order? The security code is deleted now. The card stays on file under Saved cards.")) return;
     try {
       await call("orders/" + o.id, { method: "PATCH", body: { status, handledBy: me(), cutcoOrderNumber: $(".cutco-no", box)?.value || "" } });
-      toast(status === "entered" ? "Marked entered. Card deleted." : "Order cancelled. Card deleted.");
+      toast(status === "entered" ? "Marked entered. Security code deleted." : "Order cancelled. Security code deleted.");
       loadOrders();
     } catch (err) { toast(err.message); }
   }
@@ -229,6 +232,65 @@ $("#links").addEventListener("click", async (e) => {
   if (copy) { await navigator.clipboard.writeText(copy.dataset.copy); return toast("Link copied"); }
   if (e.target.closest(".del-link") && confirm("Delete this link? The customer won't be able to use it.")) {
     await call("carts/" + e.target.closest("[data-id]").dataset.id, { method: "DELETE" }); loadLinks();
+  }
+});
+
+// ---------- saved cards ----------
+let vault = [];
+async function loadVault() {
+  const needKey = $("#saved-needkey");
+  if (!privateKey) { needKey.classList.remove("hidden"); } else { needKey.classList.add("hidden"); }
+  try { ({ customers: vault } = await call("vault")); } catch (err) { return toast(err.message); }
+  drawVault();
+}
+$("#saved-search")?.addEventListener("input", drawVault);
+function drawVault() {
+  const q = ($("#saved-search")?.value || "").toLowerCase().trim();
+  const list = vault.filter((c) => !q || (`${c.firstName} ${c.lastName} ${c.email} ${c.phone}`).toLowerCase().includes(q));
+  $("#saved-count").textContent = `(${vault.length})`;
+  $("#saved").innerHTML = list.length ? list.map((c) => `
+    <details class="order" data-email="${esc(c.email)}">
+      <summary>
+        <strong>${esc(c.firstName)} ${esc(c.lastName)}</strong>
+        <span class="muted small">${esc(c.cardBrand)} ending ${esc(c.cardLast4)}</span>
+        <span class="muted small">${c.orderCount || 1} order${(c.orderCount || 1) > 1 ? "s" : ""} · last ${c.updatedAt ? new Date(c.updatedAt).toLocaleDateString() : ""}</span>
+      </summary>
+      <div class="body">
+        <div>
+          <h3>Contact</h3>
+          <dl class="kv">${kvRow("Email", c.email)}${kvRow("Phone", c.phone)}</dl>
+          <p class="small"><strong>Ship to</strong><br>${addr(c.shipping)}</p>
+          ${c.billing ? `<p class="small"><strong>Bill to</strong><br>${addr(c.billing)}</p>` : ""}
+        </div>
+        <div>
+          <h3>Card on file</h3>
+          <p class="small">${esc(c.cardBrand)} ending ${esc(c.cardLast4)}</p>
+          <div class="card-slot">${privateKey
+            ? `<button class="btn small show-saved">Show card</button>`
+            : `<p class="muted small">Load the private key on the Submitted orders tab to view.</p>`}</div>
+          <p class="muted small" style="margin-top:8px">No security code is kept. Ask for it when you place the order, or use Cutco's card-on-file for a returning customer.</p>
+          <button class="btn small secondary del-saved" style="margin-top:8px">Remove this card</button>
+        </div>
+      </div>
+    </details>`).join("") : `<p class="muted">${vault.length ? "No matches." : "No saved customers yet. Cards are saved automatically when a customer checks out."}</p>`;
+}
+$("#saved").addEventListener("click", async (e) => {
+  const copy = e.target.closest("[data-copy]");
+  if (copy) { await navigator.clipboard.writeText(copy.dataset.copy); return toast("Copied"); }
+  const box = e.target.closest(".order"); if (!box) return;
+  const c = vault.find((x) => x.email === box.dataset.email);
+  if (e.target.closest(".show-saved")) {
+    try {
+      const card = await decryptWith(privateKey, c.card);
+      $(".card-slot", box).innerHTML = `<dl class="kv">${kvRow("Name", card.name)}${kvRow("Number", card.number.replace(/(.{4})/g, "$1 ").trim())}${kvRow("Exp", card.exp)}</dl>
+        <button class="link small hide-saved">Hide</button>`;
+    } catch { toast("Couldn't unlock this card with the loaded key."); }
+  } else if (e.target.closest(".hide-saved")) {
+    drawVault(); const d = $(`.order[data-email="${CSS.escape(c.email)}"]`); if (d) d.open = true;
+  } else if (e.target.closest(".del-saved")) {
+    if (!confirm(`Remove the saved card for ${c.firstName} ${c.lastName}? This can't be undone.`)) return;
+    try { await call("vault", { method: "DELETE", body: { email: c.email } }); toast("Card removed"); loadVault(); }
+    catch (err) { toast(err.message); }
   }
 });
 

@@ -30,6 +30,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="build" class="on">Build order</button>
     <button data-tab="orders">Submitted orders <span id="new-count"></span></button>
+    <button data-tab="saved">Saved cards</button>
     <button data-tab="links">Sent links</button>
     <button data-tab="catalog">Catalog</button>
     <button data-tab="settings">Settings</button>
@@ -79,6 +80,17 @@
       <button class="btn small secondary" id="o-refresh">Refresh</button>
     </div>
     <div id="orders"></div>
+  </section>
+
+  <!-- SAVED CARDS -->
+  <section data-pane="saved" class="hidden" style="padding-bottom:80px">
+    <div class="notice warn hidden" id="saved-needkey" style="margin-bottom:12px">Load the private key on the Submitted orders tab to see card numbers here.</div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
+      <input type="search" id="saved-search" placeholder="Search by name, email or phone" style="max-width:320px">
+      <span class="muted small">Cards on file <span id="saved-count"></span></span>
+    </div>
+    <p class="muted small" style="margin-bottom:12px">Cards are saved automatically when a customer checks out. The card number, expiration and name are kept; the security code is never stored here.</p>
+    <div id="saved"></div>
   </section>
 
   <!-- LINKS -->
