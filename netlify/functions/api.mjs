@@ -5,7 +5,9 @@
 //   settings/publickey    -> { jwk, fingerprint, createdAt }
 //   settings/site         -> { businessName, reps: [..], note }
 //   carts/<id>            -> cart built by a rep or a customer
-//   orders/<id>           -> submitted order (card details encrypted, see README)
+//   orders/<id>           -> submitted order (card + code encrypted; code purged once entered)
+//   vault/<emailkey>      -> returning customer: card number+exp+name encrypted, kept indefinitely.
+//                            The security code is NEVER written here, only to the order, which is purged.
 
 import { getStore } from "@netlify/blobs";
 import { DEFAULT_CATALOG, DEFAULT_SITE } from "../lib/defaults.mjs";
@@ -66,6 +68,11 @@ function priceLines(lines, catalog, allowCustom) {
 const total = (lines) => Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
 
 const str = (v, n = 120) => String(v ?? "").trim().slice(0, n);
+// Vault key from email. Same customer (same email) = same saved card, updated in place.
+const vaultKey = (email) => "vault/" + String(email || "").toLowerCase().trim().replace(/[^a-z0-9._@+-]/g, "_").slice(0, 120);
+// An encrypted blob from the browser: { v, fp, k, iv, c }. Checked before we store it.
+const validBlob = (b, fp) => b && typeof b.k === "string" && typeof b.c === "string" &&
+  typeof b.iv === "string" && b.c.length <= 20000 && b.fp === fp;
 function cleanAddress(a = {}) {
   return {
     name: str(a.name), line1: str(a.line1), line2: str(a.line2),
@@ -134,11 +141,14 @@ export default async (req) => {
     }
     if (!lines.length) return bad("Your cart is empty.");
 
+    // Two encrypted blobs from the browser:
+    //   payment   = card number + exp + name + security code -> order only, purged once entered.
+    //   vaultCard = card number + exp + name (NO code)       -> saved in the vault indefinitely.
     const enc = body.payment;
-    if (!enc || typeof enc.k !== "string" || typeof enc.c !== "string" || typeof enc.iv !== "string" ||
-        enc.c.length > 20000 || enc.fp !== key.fingerprint) {
+    if (!validBlob(enc, key.fingerprint)) {
       return bad("Payment details couldn't be secured. Refresh the page and try again.");
     }
+    const vaultCard = validBlob(body.vaultCard, key.fingerprint) ? body.vaultCard : null;
     const c = body.customer || {};
     const customer = {
       firstName: str(c.firstName, 60), lastName: str(c.lastName, 60),
@@ -160,6 +170,20 @@ export default async (req) => {
     };
     await store.setJSON(`orders/${orderId}`, order);
     await store.setJSON(`carts/${cart.id}`, { ...cart, status: "submitted", orderId, lines, total: order.total });
+
+    // Save / update this customer's card on file (number + exp + name only, no security code).
+    if (vaultCard) {
+      const vkey = vaultKey(customer.email);
+      const existing = await store.get(vkey, { type: "json" });
+      await store.setJSON(vkey, {
+        email: customer.email, firstName: customer.firstName, lastName: customer.lastName,
+        phone: customer.phone, shipping: customer.shipping,
+        billing: customer.billingSameAsShipping ? customer.shipping : customer.billing,
+        card: vaultCard, cardLast4: order.cardLast4, cardBrand: order.cardBrand,
+        createdAt: existing?.createdAt || order.submittedAt, updatedAt: order.submittedAt,
+        lastOrderId: orderId, orderCount: (existing?.orderCount || 0) + 1,
+      });
+    }
     return json({ ok: true, orderId });
   }
 
@@ -220,6 +244,19 @@ export default async (req) => {
 
   if (parts[0] === "orders" && parts[1] && method === "DELETE") {
     await store.delete(`orders/${parts[1]}`);
+    return json({ ok: true });
+  }
+
+  // Saved customers / cards on file. Card blobs are returned encrypted; the rep decrypts in the browser.
+  if (path === "vault" && method === "GET") {
+    const { blobs } = await store.list({ prefix: "vault/" });
+    const customers = (await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })))).filter(Boolean);
+    customers.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+    return json({ customers });
+  }
+
+  if (path === "vault" && method === "DELETE") {
+    await store.delete(vaultKey(body.email));
     return json({ ok: true });
   }
 
