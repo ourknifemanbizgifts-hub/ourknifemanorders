@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkout</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><h1 id="biz">Checkout</h1><p class="muted small" id="tagline"></p></div>
+</div></header>
+
+<main class="wrap layout" id="main">
+  <form id="form" class="panel" novalidate autocomplete="on">
+    <div id="rep-note" class="notice hidden" style="margin-bottom:16px"></div>
+
+    <h2>Contact</h2>
+    <div class="row">
+      <div class="field"><label for="firstName">First name</label><input id="firstName" autocomplete="given-name" required></div>
+      <div class="field"><label for="lastName">Last name</label><input id="lastName" autocomplete="family-name" required></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel"></div>
+    </div>
+
+    <h2 style="margin-top:12px">Shipping address</h2>
+    <div data-addr="shipping"></div>
+
+    <label class="check" style="margin:4px 0 16px"><input type="checkbox" id="same" checked> Billing address is the same as shipping</label>
+    <div id="billing-wrap" class="hidden"><h2>Billing address</h2><div data-addr="billing"></div></div>
+
+    <h2 style="margin-top:12px">Payment</h2>
+    <div class="field"><label for="ccname">Name on card</label><input id="ccname" autocomplete="cc-name" required></div>
+    <div class="field"><label for="ccnum">Card number</label><input id="ccnum" inputmode="numeric" autocomplete="cc-number" maxlength="23" required></div>
+    <div class="row">
+      <div class="field"><label for="ccexp">Expiration (MM/YY)</label><input id="ccexp" inputmode="numeric" autocomplete="cc-exp" placeholder="MM/YY" maxlength="5" required></div>
+      <div class="field"><label for="cccvc">Security code</label><input id="cccvc" inputmode="numeric" autocomplete="cc-csc" maxlength="4" required></div>
+    </div>
+    <p class="lock">🔒 <span>Your card details are encrypted on this device before they're sent. Only your rep can unlock them, to enter your order in Cutco's order system, and they're deleted as soon as that's done. Your card is charged by Cutco when the order is placed.</span></p>
+
+    <div class="field"><label for="notes">Notes for your rep (optional)</label><textarea id="notes" rows="2"></textarea></div>
+    <div id="err" class="notice err hidden" style="margin-bottom:12px"></div>
+    <button class="btn block" id="submit">Submit order</button>
+  </form>
+
+  <aside class="panel sticky">
+    <h2>Order summary</h2>
+    <div id="lines"></div>
+    <div class="totals"><span>Subtotal</span><span id="subtotal">$0.00</span></div>
+    <p class="muted small">Sales tax and shipping are added when your order is placed. Your rep will confirm the final total.</p>
+  </aside>
+</main>
+
+<main class="wrap hidden" id="done" style="padding:48px 16px">
+  <div class="panel" style="max-width:560px;margin:0 auto;text-align:center">
+    <h1>Thank you!</h1>
+    <p>Your order has been sent to your rep. They'll place it with Cutco and send you the confirmation.</p>
+    <p class="muted small" id="done-ref"></p>
+  </div>
+</main>
+
+<script type="module" src="/checkout.js"></script>
+</body>
+</html>

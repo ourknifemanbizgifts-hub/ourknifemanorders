@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><h1 id="biz">Loading…</h1><p class="muted small" id="tagline"></p></div>
+</div></header>
+
+<main class="wrap layout">
+  <section id="catalog"></section>
+  <aside class="panel sticky" id="cart-panel">
+    <h2>Your cart</h2>
+    <div id="lines"></div>
+    <div class="totals"><span>Subtotal</span><span id="subtotal">$0.00</span></div>
+    <p class="muted small">Sales tax and shipping are added when your order is placed.</p>
+    <button class="btn block" id="checkout" disabled>Continue to checkout</button>
+  </aside>
+</main>
+<a href="#cart-panel" class="btn cart-fab" id="fab">Cart · <span id="fab-count">0</span></a>
+
+<script type="module" src="/shop.js"></script>
+</body>
+</html>

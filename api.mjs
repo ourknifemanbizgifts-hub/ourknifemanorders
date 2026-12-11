@@ -1,0 +1,268 @@
+// Single API function for the order site.
+// Storage: Netlify Blobs (store "orders-app").
+// Keys:
+//   settings/catalog      -> { items: [...] }
+//   settings/publickey    -> { jwk, fingerprint, createdAt }
+//   settings/site         -> { businessName, reps: [..], note }
+//   carts/<id>            -> cart built by a rep or a customer
+//   orders/<id>           -> submitted order (card details encrypted, see README)
+
+import { getStore } from "@netlify/blobs";
+import { DEFAULT_CATALOG, DEFAULT_SITE } from "../lib/defaults.mjs";
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+
+const bad = (msg, status = 400) => json({ error: msg }, status);
+
+function newId(len = 22) {
+  const bytes = crypto.getRandomValues(new Uint8Array(len));
+  const abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from(bytes, (b) => abc[b % abc.length]).join("");
+}
+
+function timingSafeEqual(a, b) {
+  const x = new TextEncoder().encode(a || "");
+  const y = new TextEncoder().encode(b || "");
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] || 0) ^ (y[i] || 0);
+  return diff === 0;
+}
+
+function isRep(req) {
+  const pw = process.env.REP_PASSWORD;
+  if (!pw) return false;
+  return timingSafeEqual(req.headers.get("x-rep-password") || "", pw);
+}
+
+// Clean a list of line items against the catalog so customers can't set their own prices.
+function priceLines(lines, catalog, allowCustom) {
+  const byId = new Map(catalog.items.map((i) => [i.id, i]));
+  const out = [];
+  for (const l of Array.isArray(lines) ? lines.slice(0, 100) : []) {
+    const qty = Math.max(1, Math.min(99, parseInt(l.qty, 10) || 1));
+    if (l.custom && allowCustom) {
+      out.push({
+        custom: true,
+        id: String(l.id || "custom").slice(0, 40),
+        name: String(l.name || "Custom item").slice(0, 120),
+        price: Math.max(0, Math.round(Number(l.price) * 100) / 100 || 0),
+        color: String(l.color || "").slice(0, 40),
+        qty,
+      });
+      continue;
+    }
+    const item = byId.get(l.id);
+    if (!item) continue;
+    const color = item.colors?.includes(l.color) ? l.color : item.colors?.[0] || "";
+    out.push({ id: item.id, sku: item.sku, name: item.name, price: item.price, color, qty });
+  }
+  return out;
+}
+
+const total = (lines) => Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
+
+const str = (v, n = 120) => String(v ?? "").trim().slice(0, n);
+function cleanAddress(a = {}) {
+  return {
+    name: str(a.name), line1: str(a.line1), line2: str(a.line2),
+    city: str(a.city, 60), state: str(a.state, 30), zip: str(a.zip, 12),
+  };
+}
+
+export default async (req) => {
+  const store = getStore({ name: "orders-app", consistency: "strong" });
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
+  const parts = path.split("/");
+  const method = req.method;
+  const body = method === "GET" ? {} : await req.json().catch(() => ({}));
+
+  const getCatalog = async () => (await store.get("settings/catalog", { type: "json" })) || DEFAULT_CATALOG;
+  const getSite = async () => ({ ...DEFAULT_SITE, ...((await store.get("settings/site", { type: "json" })) || {}) });
+
+  // ---------- public ----------
+  if (path === "catalog" && method === "GET") {
+    const [catalog, site, key] = await Promise.all([
+      getCatalog(), getSite(), store.get("settings/publickey", { type: "json" }),
+    ]);
+    return json({ catalog, site, publicKey: key ? { jwk: key.jwk, fingerprint: key.fingerprint } : null });
+  }
+
+  // customer creates their own cart from the public shop
+  if (path === "carts" && method === "POST" && !isRep(req)) {
+    const catalog = await getCatalog();
+    const lines = priceLines(body.lines, catalog, false);
+    if (!lines.length) return bad("Your cart is empty.");
+    const id = newId();
+    const cart = {
+      id, source: "customer", rep: str(body.rep, 40), lines, total: total(lines),
+      note: "", createdAt: new Date().toISOString(), status: "open",
+    };
+    await store.setJSON(`carts/${id}`, cart);
+    return json({ id });
+  }
+
+  if (parts[0] === "carts" && parts[1] && method === "GET") {
+    const cart = await store.get(`carts/${parts[1]}`, { type: "json" });
+    if (!cart) return bad("This order link wasn't found. Ask your rep for a new one.", 404);
+    return json({ cart });
+  }
+
+  // customer submits checkout
+  if (parts[0] === "carts" && parts[1] && parts[2] === "submit" && method === "POST") {
+    const cart = await store.get(`carts/${parts[1]}`, { type: "json" });
+    if (!cart) return bad("Order link not found.", 404);
+    if (cart.status === "submitted") return bad("This order was already submitted.", 409);
+    const key = await store.get("settings/publickey", { type: "json" });
+    if (!key) return bad("Online checkout isn't set up yet. Please contact your rep.", 503);
+
+    // Customer may edit quantities on the checkout page; re-price against the catalog.
+    // Custom lines a rep added are kept as the rep set them.
+    const catalog = await getCatalog();
+    let lines = cart.lines;
+    if (Array.isArray(body.lines) && cart.editable !== false) {
+      const customs = new Map(cart.lines.filter((l) => l.custom).map((l) => [l.id, l]));
+      const repriced = priceLines(body.lines.filter((l) => !l.custom), catalog, false);
+      const keptCustom = body.lines
+        .filter((l) => l.custom && customs.has(l.id))
+        .map((l) => ({ ...customs.get(l.id), qty: Math.max(1, Math.min(99, parseInt(l.qty, 10) || 1)) }));
+      lines = [...repriced, ...keptCustom];
+    }
+    if (!lines.length) return bad("Your cart is empty.");
+
+    const enc = body.payment;
+    if (!enc || typeof enc.k !== "string" || typeof enc.c !== "string" || typeof enc.iv !== "string" ||
+        enc.c.length > 20000 || enc.fp !== key.fingerprint) {
+      return bad("Payment details couldn't be secured. Refresh the page and try again.");
+    }
+    const c = body.customer || {};
+    const customer = {
+      firstName: str(c.firstName, 60), lastName: str(c.lastName, 60),
+      email: str(c.email, 120), phone: str(c.phone, 30),
+      shipping: cleanAddress(c.shipping),
+      billingSameAsShipping: !!c.billingSameAsShipping,
+      billing: c.billingSameAsShipping ? null : cleanAddress(c.billing),
+      notes: str(c.notes, 500),
+    };
+    if (!customer.firstName || !customer.lastName || !customer.email || !customer.shipping.line1) {
+      return bad("Please fill in your name, email and shipping address.");
+    }
+    const orderId = newId(10);
+    const order = {
+      id: orderId, cartId: cart.id, source: cart.source, rep: cart.rep, lines, total: total(lines),
+      repNote: cart.note || "", customer, payment: enc, cardLast4: str(body.cardLast4, 4),
+      cardBrand: str(body.cardBrand, 20), status: "new",
+      submittedAt: new Date().toISOString(),
+    };
+    await store.setJSON(`orders/${orderId}`, order);
+    await store.setJSON(`carts/${cart.id}`, { ...cart, status: "submitted", orderId, lines, total: order.total });
+    return json({ ok: true, orderId });
+  }
+
+  // ---------- rep only ----------
+  if (!isRep(req)) return bad("Not authorized", 401);
+
+  if (path === "login" && method === "POST") return json({ ok: true });
+
+  if (path === "carts" && method === "POST") {
+    const catalog = await getCatalog();
+    const lines = priceLines(body.lines, catalog, true);
+    if (!lines.length) return bad("Add at least one item.");
+    const id = newId();
+    const cart = {
+      id, source: "rep", rep: str(body.rep, 40), customerLabel: str(body.customerLabel, 80),
+      lines, total: total(lines), note: str(body.note, 500),
+      editable: body.editable !== false, createdAt: new Date().toISOString(), status: "open",
+    };
+    await store.setJSON(`carts/${id}`, cart);
+    return json({ id });
+  }
+
+  if (path === "carts" && method === "GET") {
+    const { blobs } = await store.list({ prefix: "carts/" });
+    const carts = (await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })))).filter(Boolean);
+    carts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return json({ carts: carts.filter((c) => c.source === "rep").slice(0, 200) });
+  }
+
+  if (parts[0] === "carts" && parts[1] && method === "DELETE") {
+    await store.delete(`carts/${parts[1]}`);
+    return json({ ok: true });
+  }
+
+  if (path === "orders" && method === "GET") {
+    const { blobs } = await store.list({ prefix: "orders/" });
+    const orders = (await Promise.all(blobs.map((b) => store.get(b.key, { type: "json" })))).filter(Boolean);
+    orders.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    return json({ orders });
+  }
+
+  // Mark an order as entered in Cutco Orders: card data is deleted for good.
+  if (parts[0] === "orders" && parts[1] && method === "PATCH") {
+    const order = await store.get(`orders/${parts[1]}`, { type: "json" });
+    if (!order) return bad("Not found", 404);
+    const status = ["new", "entered", "cancelled"].includes(body.status) ? body.status : order.status;
+    const update = { ...order, status };
+    if (body.cutcoOrderNumber !== undefined) update.cutcoOrderNumber = str(body.cutcoOrderNumber, 40);
+    if (status !== "new") {
+      update.payment = null;
+      update.cardPurgedAt = new Date().toISOString();
+      update.handledBy = str(body.handledBy, 40);
+      update.handledAt = new Date().toISOString();
+    }
+    await store.setJSON(`orders/${order.id}`, update);
+    return json({ order: update });
+  }
+
+  if (parts[0] === "orders" && parts[1] && method === "DELETE") {
+    await store.delete(`orders/${parts[1]}`);
+    return json({ ok: true });
+  }
+
+  if (path === "catalog" && method === "PUT") {
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 2000).map((i, n) => ({
+      id: str(i.id || i.sku || `item${n}`, 40),
+      sku: str(i.sku, 40), name: str(i.name, 120), category: str(i.category, 60) || "Other",
+      price: Math.max(0, Math.round(Number(i.price) * 100) / 100 || 0),
+      colors: (Array.isArray(i.colors) ? i.colors : []).map((c) => str(c, 30)).filter(Boolean).slice(0, 8),
+      description: str(i.description, 300),
+      image: /^https:\/\//.test(i.image || "") ? str(i.image, 400) : "",
+      hidden: !!i.hidden,
+    })).filter((i) => i.name);
+    await store.setJSON("settings/catalog", { items, updatedAt: new Date().toISOString() });
+    return json({ ok: true, count: items.length });
+  }
+
+  if (path === "site" && method === "PUT") {
+    const site = {
+      businessName: str(body.businessName, 80),
+      tagline: str(body.tagline, 160),
+      reps: (Array.isArray(body.reps) ? body.reps : []).map((r) => str(r, 40)).filter(Boolean).slice(0, 10),
+      contact: str(body.contact, 160),
+    };
+    await store.setJSON("settings/site", site);
+    return json({ site });
+  }
+
+  if (path === "publickey" && method === "PUT") {
+    const existing = await store.get("settings/publickey", { type: "json" });
+    if (existing && process.env.ALLOW_KEY_RESET !== "true") {
+      return bad("A checkout key already exists. To replace it, set ALLOW_KEY_RESET=true in Netlify, redeploy, then try again.", 409);
+    }
+    const jwk = body.jwk;
+    if (!jwk || jwk.kty !== "RSA" || !jwk.n || !jwk.e || jwk.d) return bad("Invalid public key");
+    await store.setJSON("settings/publickey", {
+      jwk: { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RSA-OAEP-256", ext: true },
+      fingerprint: str(body.fingerprint, 64), createdAt: new Date().toISOString(),
+    });
+    return json({ ok: true });
+  }
+
+  return bad("Not found", 404);
+};
+
+export const config = { path: "/api/*" };

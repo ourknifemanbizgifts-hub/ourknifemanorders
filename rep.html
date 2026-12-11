@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rep Orders">
+<title>Rep Orders</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand"><h1>Rep Orders</h1><p class="muted small" id="who"></p></div>
+  <select id="rep-name" class="hidden" style="width:auto" aria-label="You are"></select>
+  <button class="btn secondary small hidden" id="logout">Sign out</button>
+</div></header>
+
+<main class="wrap" id="login-view" style="padding:48px 16px">
+  <form class="panel" id="login" style="max-width:380px;margin:0 auto">
+    <h2>Rep sign in</h2>
+    <div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>
+    <div id="login-err" class="notice err hidden" style="margin-bottom:12px"></div>
+    <button class="btn block">Sign in</button>
+  </form>
+</main>
+
+<main class="wrap hidden" id="app">
+  <nav class="tabs" id="tabs">
+    <button data-tab="build" class="on">Build order</button>
+    <button data-tab="orders">Submitted orders <span id="new-count"></span></button>
+    <button data-tab="links">Sent links</button>
+    <button data-tab="catalog">Catalog</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+
+  <!-- BUILD -->
+  <section data-pane="build" class="layout" style="padding:0 0 80px">
+    <div>
+      <div id="catalog"></div>
+      <details class="panel" style="margin-top:16px">
+        <summary><strong>Add a custom line</strong> <span class="muted small">(item not in the catalog, special pricing)</span></summary>
+        <div class="row" style="margin-top:12px">
+          <div class="field"><label for="cu-sku">Item #</label><input id="cu-sku"></div>
+          <div class="field" style="grid-column:span 2"><label for="cu-name">Name</label><input id="cu-name"></div>
+          <div class="field"><label for="cu-price">Price</label><input id="cu-price" type="number" step="0.01" min="0"></div>
+          <div class="field"><label for="cu-color">Color</label><input id="cu-color"></div>
+        </div>
+        <button class="btn small" id="cu-add">Add line</button>
+      </details>
+    </div>
+    <aside class="panel sticky">
+      <h2>Order</h2>
+      <div class="field"><label for="cust-label">Customer (for your list)</label><input id="cust-label" placeholder="e.g. Jane Smith"></div>
+      <div id="b-lines"></div>
+      <div class="totals"><span>Subtotal</span><span id="b-subtotal">$0.00</span></div>
+      <div class="field"><label for="b-note">Note to customer (shown at checkout)</label><textarea id="b-note" rows="2"></textarea></div>
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="b-editable" checked> Customer can change quantities or remove items</label>
+      <button class="btn block" id="b-create" disabled>Create checkout link</button>
+      <div id="b-result" class="hidden" style="margin-top:14px">
+        <div class="notice ok"><strong>Link ready.</strong> Send it to your customer:</div>
+        <input id="b-link" readonly style="margin:8px 0">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn small" id="b-copy">Copy</button>
+          <a class="btn small secondary" id="b-sms">Text</a>
+          <a class="btn small secondary" id="b-mail">Email</a>
+          <button class="btn small secondary" id="b-new">Start new order</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ORDERS -->
+  <section data-pane="orders" class="hidden" style="padding-bottom:80px">
+    <div class="panel" style="margin-bottom:16px" id="key-panel"></div>
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
+      <select id="o-filter" style="width:auto"><option value="new">Needs entering</option><option value="entered">Entered</option><option value="cancelled">Cancelled</option><option value="">All</option></select>
+      <button class="btn small secondary" id="o-refresh">Refresh</button>
+    </div>
+    <div id="orders"></div>
+  </section>
+
+  <!-- LINKS -->
+  <section data-pane="links" class="hidden" style="padding-bottom:80px">
+    <p class="muted small">Checkout links you and your team have created.</p>
+    <div id="links"></div>
+  </section>
+
+  <!-- CATALOG -->
+  <section data-pane="catalog" class="hidden" style="padding-bottom:80px">
+    <div class="panel" style="margin-bottom:16px">
+      <h2>Import catalog</h2>
+      <p class="muted small">Paste rows from a spreadsheet, or upload a .csv. Columns in this order:
+        <code>item #, name, price, category, colors, description, image URL</code>. Separate colors with <code>|</code>, e.g. <code>Classic|Pearl|Red</code>. A header row is fine.</p>
+      <textarea id="csv" rows="6" placeholder="1725, 9-1/4&quot; French Chef, 194, Kitchen Knives, Classic|Pearl"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
+        <input type="file" id="csv-file" accept=".csv,.tsv,.txt" style="width:auto">
+        <label class="check"><input type="radio" name="mode" value="replace" checked> Replace catalog</label>
+        <label class="check"><input type="radio" name="mode" value="merge"> Add / update by item #</label>
+        <button class="btn small" id="csv-import">Import</button>
+        <button class="btn small secondary" id="csv-export">Download current as CSV</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <h2 style="margin:0">Products <span class="muted small" id="cat-count"></span></h2>
+        <div style="display:flex;gap:8px"><button class="btn small secondary" id="cat-add">Add row</button><button class="btn small" id="cat-save">Save catalog</button></div>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px"><table class="cat" id="cat-table"></table></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section data-pane="settings" class="hidden" style="padding-bottom:80px">
+    <div class="panel" style="margin-bottom:16px;max-width:640px">
+      <h2>Shop details</h2>
+      <div class="field"><label for="s-biz">Shop name (top of every page)</label><input id="s-biz"></div>
+      <div class="field"><label for="s-tag">Line under the name</label><input id="s-tag"></div>
+      <div class="field"><label for="s-reps">Rep names (comma separated)</label><input id="s-reps"></div>
+      <button class="btn small" id="s-save">Save</button>
+      <p class="muted small" style="margin-top:12px">Public shop link: <a id="shop-link" target="_blank"></a><br>
+        Add <code>?rep=Curtis</code> to the end to credit a rep for orders started there.</p>
+    </div>
+    <div class="panel" style="max-width:640px" id="key-setup"></div>
+  </section>
+</main>
+
+<script type="module" src="/rep.js"></script>
+</body>
+</html>
