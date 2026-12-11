@@ -9,8 +9,8 @@ export const DEFAULT_CATALOG = {
 };
 
 export const DEFAULT_SITE = {
-  businessName: "Your Cutco Order",
-  tagline: "Ordering through your independent Cutco representative",
+  businessName: "Our Knife Man",
+  tagline: "Curtis Jaques, independent Cutco representative",
   reps: ["Me", "Curtis"],
   contact: "",
 };
