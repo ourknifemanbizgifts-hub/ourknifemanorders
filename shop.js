@@ -1,4 +1,4 @@
-import { $, api, money, toast, addLine, linesTotal, renderCatalog, renderLines } from "/common.js";
+import { $, $$, api, money, esc, toast, addLine, linesTotal, renderSectioned, renderLines } from "/common.js";
 
 const params = new URLSearchParams(location.search);
 if (params.get("rep")) sessionStorage.setItem("rep", params.get("rep"));
@@ -20,12 +20,20 @@ async function init() {
   $("#biz").textContent = site.businessName;
   $("#tagline").textContent = site.tagline;
   document.title = site.businessName;
-  // drop any saved lines whose product no longer exists, refresh prices
+
+  const contact = [];
+  if (site.phone) contact.push(`<a class="contact-box" href="tel:${esc(site.phone.replace(/[^0-9+]/g, ""))}"><span class="muted small">Call</span><strong>${esc(site.phone)}</strong></a>`);
+  if (site.email) contact.push(`<a class="contact-box" href="mailto:${esc(site.email)}"><span class="muted small">Email</span><strong>${esc(site.email)}</strong></a>`);
+  $("#banner-contact").innerHTML = contact.join("");
+
+  // drop saved lines whose product no longer exists; refresh prices and names
   const byId = new Map(catalog.items.map((i) => [i.id, i]));
   lines = lines.filter((l) => byId.has(l.id)).map((l) => ({ ...l, price: byId.get(l.id).price, name: byId.get(l.id).name }));
-  renderCatalog($("#catalog"), catalog.items, (item, color) => {
-    addLine(lines, item, color); save(); drawCart(); toast(`Added ${item.name}`);
+
+  const cats = renderSectioned($("#catalog"), catalog.items, (item, opts) => {
+    addLine(lines, item, opts); save(); drawCart(); toast(`Added ${item.name}`);
   });
+  $("#navrow").innerHTML = cats.map((c) => `<a href="#cat-${c.slug}">${esc(c.name)}</a>`).join("");
   drawCart();
 }
 

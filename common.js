@@ -21,17 +21,100 @@ export async function api(path, { method = "GET", body, password } = {}) {
 }
 
 // ---------- cart lines ----------
-export const lineKey = (l) => `${l.id}|${l.color || ""}|${l.custom ? "c" : ""}`;
-export function addLine(lines, item, color, qty = 1) {
-  const k = lineKey({ id: item.id, color, custom: item.custom });
-  const found = lines.find((l) => lineKey(l) === k);
-  if (found) found.qty = Math.min(99, found.qty + qty);
-  else lines.push({ id: item.id, sku: item.sku, name: item.name, price: item.price, color, qty, custom: !!item.custom });
-  return lines;
-}
 export const linesTotal = (lines) => lines.reduce((s, l) => s + l.price * l.qty, 0);
 
-// ---------- product grid ----------
+// ---------- product options (handle, sheath, edge) ----------
+export function optionGroups(item) {
+  const g = [];
+  if (item.colors?.length > 1) g.push(["Handle", item.colors]);
+  if (item.sheath) g.push(["Sheath", ["With sheath", "Without sheath"]]);
+  if (item.edge) g.push(["Edge", ["Double-D Edge", "Straight Edge"]]);
+  return g;
+}
+const fixedOpts = (item) => (item.colors?.length === 1 ? { Handle: item.colors[0] } : {});
+export function readOpts(card, item) {
+  const o = { ...fixedOpts(item) };
+  const sw = $(".swatches .swatch.on", card);
+  if (sw) o.Handle = sw.dataset.val;
+  $$("select[data-opt]", card).forEach((s) => (o[s.dataset.opt] = s.value));
+  return o;
+}
+// A circle color for each handle name. Unknown names fall back to grey so a swatch still shows.
+const SWATCH = {
+  "classic (dark)": "#2b2b2b", "classic": "#2b2b2b", "black": "#1b1b1b",
+  "pearl (white)": "#efe9dc", "pearl": "#efe9dc", "white": "#efe9dc",
+  "red": "#b01722", "blue": "#1f6fb2",
+  "orange": "#e8571f",
+  "green camo": "linear-gradient(135deg,#3b4a2b,#75854b 48%,#2b3822)",
+  "pink camo": "linear-gradient(135deg,#7a3a5f,#d98ab5 48%,#4f2440)",
+  "orange camo": "linear-gradient(135deg,#7a4718,#e0954a 48%,#4f2d10)",
+  "blue camo": "linear-gradient(135deg,#1f567e,#5ca6cc 48%,#14384f)",
+};
+const swatchBg = (name) => SWATCH[String(name).toLowerCase()] || "#9aa0a6";
+function swatchRow(colors) {
+  return `<div class="swatches" data-opt="Handle" role="group" aria-label="Handle color">
+    <div class="swatch-label">Color: <strong>${esc(colors[0])}</strong></div>
+    <div class="swatch-row">${colors.map((c, n) =>
+      `<button type="button" class="swatch${n === 0 ? " on" : ""}" data-val="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}" style="--sw:${swatchBg(c)}"></button>`).join("")}</div>
+  </div>`;
+}
+// Set the selected swatch within a card (used by both the shop and rep click handlers).
+export function pickSwatch(sw) {
+  const group = sw.closest(".swatches");
+  $$(".swatch", group).forEach((x) => x.classList.toggle("on", x === sw));
+  const lbl = $(".swatch-label strong", group);
+  if (lbl) lbl.textContent = sw.dataset.val;
+}
+// Keep the card's shown price in step with the selected options.
+export function updateCardPrice(card, item) {
+  if (!item) return;
+  const el = $(".price", card);
+  if (el) el.textContent = money(effPrice(item, readOpts(card, item)));
+}
+export const optsLabel = (opts) => Object.values(opts || {}).filter(Boolean).join(" · ");
+
+// Price for the chosen options: without-sheath and camo handles have their own prices.
+export function effPrice(item, opts = {}) {
+  if (item.sheath && opts.Sheath === "Without sheath" && item.nosheathPrice > 0) return item.nosheathPrice;
+  if (item.edge && /camo/i.test(opts.Handle || "") && item.camoPrice > 0) return item.camoPrice;
+  return item.price;
+}
+
+export const lineKey = (l) => `${l.id}|${JSON.stringify(l.opts || {})}|${l.custom ? "c" : ""}`;
+export function addLine(lines, item, opts = {}, qty = 1) {
+  const nl = { id: item.id, sku: item.sku, name: item.name, price: item.custom ? item.price : effPrice(item, opts), opts, qty, custom: !!item.custom };
+  const found = lines.find((l) => lineKey(l) === lineKey(nl));
+  if (found) found.qty = Math.min(99, found.qty + qty);
+  else lines.push(nl);
+  return lines;
+}
+
+// ---------- product card ----------
+export function cardHTML(i) {
+  const handle = i.colors?.length > 1 ? swatchRow(i.colors)
+    : (i.colors?.length === 1 ? `<div class="muted small onecolor">Color: ${esc(i.colors[0])}</div>` : "");
+  const sel = [];
+  if (i.sheath) sel.push(["Sheath", ["With sheath", "Without sheath"]]);
+  if (i.edge) sel.push(["Edge", ["Double-D Edge", "Straight Edge"]]);
+  const selects = sel.length
+    ? `<div class="opts">${sel.map(([name, vals]) =>
+        `<label class="opt"><span>${esc(name)}</span><select data-opt="${esc(name)}" aria-label="${esc(name)}">${vals.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>`).join("")}</div>`
+    : "";
+  return `<article class="card" data-id="${esc(i.id)}">
+    ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : `<div class="ph">${esc(i.category)}</div>`}
+    <div class="card-body">
+      <div class="sku">${i.sku ? "#" + esc(i.sku) : ""}</div>
+      <h3>${esc(i.name)}</h3>
+      ${i.description ? `<p class="desc">${esc(i.description)}</p>` : ""}
+      <div class="card-foot"><span class="price">${money(i.price)}</span></div>
+      ${handle}${selects}
+      <button class="btn add">Add to cart</button>
+    </div></article>`;
+}
+
+export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+// Rep view: search box, category chips, one grid.
 export function renderCatalog(root, items, onAdd) {
   const visible = items.filter((i) => !i.hidden);
   const cats = [...new Set(visible.map((i) => i.category))];
@@ -44,22 +127,8 @@ export function renderCatalog(root, items, onAdd) {
   const grid = $(".grid", root);
   let cat = "", q = "";
   const draw = () => {
-    const list = visible.filter((i) => (!cat || i.category === cat) &&
-      (!q || (i.name + " " + i.sku).toLowerCase().includes(q)));
-    grid.innerHTML = list.length ? list.map((i) => `
-      <article class="card" data-id="${esc(i.id)}">
-        ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : `<div class="ph">${esc(i.category)}</div>`}
-        <div class="card-body">
-          <div class="sku">#${esc(i.sku)}</div>
-          <h3>${esc(i.name)}</h3>
-          ${i.description ? `<p class="desc">${esc(i.description)}</p>` : ""}
-          <div class="card-foot">
-            <span class="price">${money(i.price)}</span>
-            ${i.colors.length > 1 ? `<select aria-label="Handle color">${i.colors.map((c) => `<option>${esc(c)}</option>`).join("")}</select>` : i.colors[0] ? `<span class="muted small">${esc(i.colors[0])}</span>` : ""}
-          </div>
-          <button class="btn add">Add to cart</button>
-        </div>
-      </article>`).join("") : `<p class="muted">No products match.</p>`;
+    const list = visible.filter((i) => (!cat || i.category === cat) && (!q || (i.name + " " + i.sku).toLowerCase().includes(q)));
+    grid.innerHTML = list.length ? list.map(cardHTML).join("") : `<p class="muted">No products match.</p>`;
   };
   draw();
   $(".cat-search", root).addEventListener("input", (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
@@ -68,12 +137,58 @@ export function renderCatalog(root, items, onAdd) {
     $$(".chip", root).forEach((c) => c.classList.toggle("on", c === b)); cat = b.dataset.cat; draw();
   });
   grid.addEventListener("click", (e) => {
+    const sw = e.target.closest(".swatch");
+    if (sw) { pickSwatch(sw); return updateCardPrice(sw.closest(".card"), items.find((i) => i.id === sw.closest(".card").dataset.id)); }
     if (!e.target.closest(".add")) return;
     const card = e.target.closest(".card");
     const item = items.find((i) => i.id === card.dataset.id);
-    const sel = $("select", card);
-    onAdd(item, sel ? sel.value : item.colors[0] || "");
+    onAdd(item, readOpts(card, item));
   });
+  grid.addEventListener("change", (e) => {
+    const card = e.target.closest(".card"); if (card) updateCardPrice(card, items.find((i) => i.id === card.dataset.id));
+  });
+}
+
+// Shop view: one section per category, each with heading and a back-to-top link. Returns the categories.
+export function renderSectioned(root, items, onAdd) {
+  const visible = items.filter((i) => !i.hidden);
+  const cats = [...new Set(visible.map((i) => i.category))];
+  root.innerHTML = `
+    <div class="shop-search"><input type="search" class="cat-search" placeholder="Search all products" aria-label="Search products"></div>
+    <div class="sections">${cats.map((c) => `
+      <section class="cat-section" id="cat-${slug(c)}">
+        <h2>${esc(c)}</h2>
+        <div class="grid">${visible.filter((i) => i.category === c).map(cardHTML).join("")}</div>
+        <a class="to-top" href="#top">Back to top ↑</a>
+      </section>`).join("")}
+      <p class="muted no-match hidden">No products match your search.</p>
+    </div>`;
+  $(".cat-search", root).addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    let any = false;
+    $$(".cat-section", root).forEach((sec) => {
+      let shown = 0;
+      $$(".card", sec).forEach((card) => {
+        const i = items.find((x) => x.id === card.dataset.id);
+        const match = !q || (i.name + " " + i.sku).toLowerCase().includes(q);
+        card.classList.toggle("hidden", !match); if (match) shown++;
+      });
+      sec.classList.toggle("hidden", shown === 0); if (shown) any = true;
+    });
+    $(".no-match", root).classList.toggle("hidden", any);
+  });
+  root.addEventListener("click", (e) => {
+    const sw = e.target.closest(".swatch");
+    if (sw) { pickSwatch(sw); return updateCardPrice(sw.closest(".card"), items.find((i) => i.id === sw.closest(".card").dataset.id)); }
+    if (!e.target.closest(".add")) return;
+    const card = e.target.closest(".card");
+    const item = items.find((i) => i.id === card.dataset.id);
+    onAdd(item, readOpts(card, item));
+  });
+  root.addEventListener("change", (e) => {
+    const card = e.target.closest(".card"); if (card) updateCardPrice(card, items.find((i) => i.id === card.dataset.id));
+  });
+  return cats.map((c) => ({ name: c, slug: slug(c) }));
 }
 
 export function renderLines(root, lines, { editable = true, onChange } = {}) {
@@ -82,7 +197,7 @@ export function renderLines(root, lines, { editable = true, onChange } = {}) {
     <div class="line" data-n="${n}">
       <div class="line-main">
         <div class="line-name">${esc(l.name)}</div>
-        <div class="muted small">${l.sku ? "#" + esc(l.sku) : l.custom ? "Custom item" : ""}${l.color ? " · " + esc(l.color) : ""} · ${money(l.price)} each</div>
+        <div class="muted small">${l.sku ? "#" + esc(l.sku) : l.custom ? "Custom item" : ""}${optsLabel(l.opts) ? " · " + esc(optsLabel(l.opts)) : ""} · ${money(l.price)} each</div>
       </div>
       ${editable ? `<div class="qty"><button class="q-minus" aria-label="Less">−</button><span>${l.qty}</span><button class="q-plus" aria-label="More">+</button></div>
         <button class="link remove" aria-label="Remove">Remove</button>` : `<div class="qty-fixed">× ${l.qty}</div>`}

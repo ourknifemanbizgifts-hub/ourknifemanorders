@@ -83,7 +83,7 @@ $("#form").addEventListener("submit", async (e) => {
       number, exp: v("ccexp"), name: v("ccname"),
     });
     const res = await api(`carts/${cartId}/submit`, { method: "POST", body: {
-      lines: lines.map(({ id, color, qty, custom }) => ({ id, color, qty, custom })),
+      lines: lines.map(({ id, opts, qty, custom }) => ({ id, opts, qty, custom })),
       payment, vaultCard, cardLast4: number.slice(-4), cardBrand: cardBrand(number),
       customer: {
         firstName: v("firstName"), lastName: v("lastName"), email: v("email"), phone: v("phone"),

@@ -104,7 +104,7 @@
     <div class="panel" style="margin-bottom:16px">
       <h2>Import catalog</h2>
       <p class="muted small">Paste rows from a spreadsheet, or upload a .csv. Columns in this order:
-        <code>item #, name, price, category, colors, description, image URL</code>. Separate colors with <code>|</code>, e.g. <code>Classic|Pearl|Red</code>. A header row is fine.</p>
+        <code>item #, name, price, category, colors, description, image URL, sheath, edge</code>. Separate colors with <code>|</code>, e.g. <code>Classic|Pearl|Red</code>. Put <code>yes</code> in the sheath column to give an item a with/without-sheath choice, and in the edge column for a Straight / Double-D choice. A header row is fine.</p>
       <textarea id="csv" rows="6" placeholder="1725, 9-1/4&quot; French Chef, 194, Kitchen Knives, Classic|Pearl"></textarea>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
         <input type="file" id="csv-file" accept=".csv,.tsv,.txt" style="width:auto">
@@ -138,6 +138,10 @@
       <div class="field"><label for="s-biz">Shop name (top of every page)</label><input id="s-biz"></div>
       <div class="field"><label for="s-tag">Line under the name</label><input id="s-tag"></div>
       <div class="field"><label for="s-reps">Rep names (comma separated)</label><input id="s-reps"></div>
+      <div class="row">
+        <div class="field"><label for="s-phone">Phone (shown on the thank-you banner)</label><input id="s-phone"></div>
+        <div class="field"><label for="s-email">Email (shown on the thank-you banner)</label><input id="s-email"></div>
+      </div>
       <button class="btn small" id="s-save">Save</button>
       <p class="muted small" style="margin-top:12px">Public shop link: <a id="shop-link" target="_blank"></a><br>
         Add <code>?rep=Curtis</code> to the end to credit a rep for orders started there.</p>

@@ -1,4 +1,4 @@
-import { $, $$, api, money, esc, toast, addLine, linesTotal, renderCatalog, renderLines,
+import { $, $$, api, money, esc, toast, addLine, linesTotal, optsLabel, renderCatalog, renderLines,
   generateKeyPair, decryptWith, keyFingerprint, parseCSV, toCSV } from "/common.js";
 
 let pw = sessionStorage.getItem("repPw") || "";
@@ -43,7 +43,7 @@ $("#tabs").addEventListener("click", (e) => {
 
 // ---------- build ----------
 function drawBuild() {
-  renderCatalog($("#catalog"), catalog.items, (item, color) => { addLine(build, item, color); drawBuildCart(); toast(`Added ${item.name}`); });
+  renderCatalog($("#catalog"), catalog.items, (item, opts) => { addLine(build, item, opts); drawBuildCart(); toast(`Added ${item.name}`); });
   drawBuildCart();
 }
 function drawBuildCart() {
@@ -55,7 +55,8 @@ $("#cu-add").addEventListener("click", () => {
   const name = $("#cu-name").value.trim(), price = parseFloat($("#cu-price").value);
   if (!name || isNaN(price)) return toast("Add a name and price");
   const sku = $("#cu-sku").value.trim();
-  addLine(build, { id: "custom-" + (sku || name).slice(0, 30), sku, name, price, custom: true }, $("#cu-color").value.trim());
+  const col = $("#cu-color").value.trim();
+  addLine(build, { id: "custom-" + (sku || name).slice(0, 30), sku, name, price, custom: true }, col ? { Handle: col } : {});
   ["#cu-sku", "#cu-name", "#cu-price", "#cu-color"].forEach((s) => ($(s).value = ""));
   drawBuildCart();
 });
@@ -156,7 +157,7 @@ function drawOrders() {
       <div class="body">
         <div>
           <h3>Items</h3>
-          ${o.lines.map((l) => `<div class="small">${l.qty} × ${l.sku ? "#" + esc(l.sku) + " " : ""}${esc(l.name)}${l.color ? " (" + esc(l.color) + ")" : ""} · ${money(l.price * l.qty)}</div>`).join("")}
+          ${o.lines.map((l) => `<div class="small">${l.qty} × ${l.sku ? "#" + esc(l.sku) + " " : ""}${esc(l.name)}${optsLabel(l.opts) ? " (" + esc(optsLabel(l.opts)) + ")" : ""} · ${money(l.price * l.qty)}</div>`).join("")}
           <div class="totals" style="font-size:1rem"><span>Subtotal</span><span>${money(o.total)}</span></div>
           ${o.repNote ? `<p class="small muted">Rep note: ${esc(o.repNote)}</p>` : ""}
           ${o.customer.notes ? `<p class="small"><strong>Customer note:</strong> ${esc(o.customer.notes)}</p>` : ""}
@@ -366,7 +367,11 @@ $("#csv-import").onclick = () => {
     price: parseFloat(String(r[2] || "").replace(/[$,]/g, "")) || 0,
     category: (r[3] || "").trim() || "Other",
     colors: (r[4] || "").split("|").map((s) => s.trim()).filter(Boolean),
-    description: (r[5] || "").trim(), image: (r[6] || "").trim(), hidden: false,
+    description: (r[5] || "").trim(), image: (r[6] || "").trim(),
+    sheath: /^(y|yes|true|1)$/i.test((r[7] || "").trim()), edge: /^(y|yes|true|1)$/i.test((r[8] || "").trim()),
+    nosheathPrice: parseFloat(String(r[9] || "").replace(/[$,]/g, "")) || 0,
+    camoPrice: parseFloat(String(r[10] || "").replace(/[$,]/g, "")) || 0,
+    hidden: false,
   })).filter((i) => i.name);
   if (!imported.length) return toast("No rows found");
   const mode = $("input[name=mode]:checked").value;
@@ -379,8 +384,8 @@ $("#csv-import").onclick = () => {
   if (confirm(`${mode === "replace" ? "Replace the catalog with" : "Add/update"} ${imported.length} products?`)) saveCatalog(items);
 };
 $("#csv-export").onclick = () => {
-  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image"],
-    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image])]);
+  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image", "sheath", "edge", "nosheath_price", "camo_price"],
+    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image, i.sheath ? "yes" : "", i.edge ? "yes" : "", i.nosheathPrice || "", i.camoPrice || ""])]);
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "catalog.csv" });
   document.body.append(a); a.click(); a.remove();
 };
@@ -388,12 +393,14 @@ $("#csv-export").onclick = () => {
 // ---------- settings ----------
 function drawSettings() {
   $("#s-biz").value = site.businessName; $("#s-tag").value = site.tagline; $("#s-reps").value = site.reps.join(", ");
+  $("#s-phone").value = site.phone || ""; $("#s-email").value = site.email || "";
   $("#shop-link").href = $("#shop-link").textContent = location.origin + "/";
 }
 $("#s-save").onclick = async () => {
   try {
     ({ site } = await call("site", { method: "PUT", body: {
       businessName: $("#s-biz").value, tagline: $("#s-tag").value,
+      phone: $("#s-phone").value, email: $("#s-email").value,
       reps: $("#s-reps").value.split(",").map((s) => s.trim()).filter(Boolean),
     } }));
     toast("Saved"); start();
