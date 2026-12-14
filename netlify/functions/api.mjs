@@ -52,16 +52,36 @@ function priceLines(lines, catalog, allowCustom) {
         id: String(l.id || "custom").slice(0, 40),
         name: String(l.name || "Custom item").slice(0, 120),
         price: Math.max(0, Math.round(Number(l.price) * 100) / 100 || 0),
-        color: String(l.color || "").slice(0, 40),
+        opts: cleanOpts(null, l.opts),
         qty,
       });
       continue;
     }
     const item = byId.get(l.id);
     if (!item) continue;
-    const color = item.colors?.includes(l.color) ? l.color : item.colors?.[0] || "";
-    out.push({ id: item.id, sku: item.sku, name: item.name, price: item.price, color, qty });
+    const opts = cleanOpts(item, l.opts);
+    out.push({ id: item.id, sku: item.sku, name: item.name, price: effPrice(item, opts), opts, qty });
   }
+  return out;
+}
+
+// Price for the chosen options: without-sheath and camo handles have their own prices.
+function effPrice(item, opts) {
+  if (item.sheath && opts.Sheath === "Without sheath" && item.nosheathPrice > 0) return item.nosheathPrice;
+  if (item.edge && /camo/i.test(opts.Handle || "") && item.camoPrice > 0) return item.camoPrice;
+  return item.price;
+}
+
+// Keep only the option choices this item actually offers, each a valid value for its group.
+function cleanOpts(item, opts) {
+  const o = opts && typeof opts === "object" ? opts : {};
+  if (!item) {  // custom line: free-form handle label only
+    return o.Handle ? { Handle: String(o.Handle).slice(0, 40) } : {};
+  }
+  const out = {};
+  if (item.colors?.length) out.Handle = item.colors.includes(o.Handle) ? o.Handle : item.colors[0];
+  if (item.sheath) out.Sheath = ["With sheath", "Without sheath"].includes(o.Sheath) ? o.Sheath : "With sheath";
+  if (item.edge) out.Edge = ["Double-D Edge", "Straight Edge"].includes(o.Edge) ? o.Edge : "Double-D Edge";
   return out;
 }
 
@@ -268,6 +288,9 @@ export default async (req) => {
       colors: (Array.isArray(i.colors) ? i.colors : []).map((c) => str(c, 30)).filter(Boolean).slice(0, 8),
       description: str(i.description, 300),
       image: /^(https:\/\/|\/img\/[A-Za-z0-9]{1,16}\.jpg)/.test(i.image || "") ? str(i.image, 400) : "",
+      sheath: !!i.sheath, edge: !!i.edge,
+      nosheathPrice: Math.max(0, Math.round(Number(i.nosheathPrice) * 100) / 100 || 0),
+      camoPrice: Math.max(0, Math.round(Number(i.camoPrice) * 100) / 100 || 0),
       hidden: !!i.hidden,
     })).filter((i) => i.name);
     await store.setJSON("settings/catalog", { items, updatedAt: new Date().toISOString() });
@@ -279,6 +302,7 @@ export default async (req) => {
       businessName: str(body.businessName, 80),
       tagline: str(body.tagline, 160),
       reps: (Array.isArray(body.reps) ? body.reps : []).map((r) => str(r, 40)).filter(Boolean).slice(0, 10),
+      phone: str(body.phone, 40), email: str(body.email, 120),
       contact: str(body.contact, 160),
     };
     await store.setJSON("settings/site", site);
