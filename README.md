@@ -62,6 +62,15 @@ Customers can't change prices: the server re-prices every cart from the catalog.
   To replace it on purpose, set `ALLOW_KEY_RESET=true`, redeploy, create the new key, then remove the variable and redeploy again.
   Cards locked with the old key need the old file.
 
+## Product images
+
+Images are served from your own site, not Cutco's. The catalog's image column points at `/img/<item>.jpg`.
+The first time an image is requested, your site fetches that one from Cutco once, stores its own copy, and
+serves yours from then on. After you import the catalog, go to the Catalog tab and click **Cache all images**
+once: it copies every product photo onto your site in one go, so nothing loads from Cutco during normal use.
+
+If you change the catalog later and add items, click **Cache all images** again to pull the new ones.
+
 ## Things to know
 
 - Check with your Vector office that collecting card details this way is allowed under your rep agreement, and that customers

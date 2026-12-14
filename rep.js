@@ -341,6 +341,22 @@ async function saveCatalog(items) {
   } catch (err) { toast(err.message); }
 }
 
+// Prime the image cache: request every product image once so your site stores its own copy.
+$("#img-cache").onclick = async (e) => {
+  const codes = [...new Set(catalog.items.map((i) => (i.image.match(/\/img\/([A-Za-z0-9]+)\.jpg/) || [])[1]).filter(Boolean))];
+  if (!codes.length) return toast("No images to cache. Import the catalog first.");
+  e.target.disabled = true;
+  let done = 0, failed = 0;
+  const prog = $("#img-progress");
+  for (let i = 0; i < codes.length; i += 6) {
+    await Promise.all(codes.slice(i, i + 6).map((c) =>
+      fetch(`/img/${c}.jpg`, { cache: "reload" }).then((r) => { r.ok ? done++ : failed++; }).catch(() => failed++)));
+    prog.textContent = `${done + failed} of ${codes.length} done${failed ? ` (${failed} not found)` : ""}`;
+  }
+  prog.textContent = `Cached ${done} images${failed ? `, ${failed} couldn't be fetched` : ""}. Nothing loads from Cutco now.`;
+  e.target.disabled = false;
+};
+
 $("#csv-file").onchange = async (e) => { $("#csv").value = await e.target.files[0].text(); };
 $("#csv-import").onclick = () => {
   const rows = parseCSV($("#csv").value);
