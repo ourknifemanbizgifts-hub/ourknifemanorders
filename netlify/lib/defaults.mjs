@@ -12,5 +12,7 @@ export const DEFAULT_SITE = {
   businessName: "Our Knife Man",
   tagline: "Curtis Jaques, independent Cutco representative",
   reps: ["Me", "Curtis"],
+  phone: "970-217-6245",
+  email: "KnifeService2@gmail.com",
   contact: "",
 };
