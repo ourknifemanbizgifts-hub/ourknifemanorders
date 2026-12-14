@@ -267,7 +267,7 @@ export default async (req) => {
       price: Math.max(0, Math.round(Number(i.price) * 100) / 100 || 0),
       colors: (Array.isArray(i.colors) ? i.colors : []).map((c) => str(c, 30)).filter(Boolean).slice(0, 8),
       description: str(i.description, 300),
-      image: /^https:\/\//.test(i.image || "") ? str(i.image, 400) : "",
+      image: /^(https:\/\/|\/img\/[A-Za-z0-9]{1,16}\.jpg)/.test(i.image || "") ? str(i.image, 400) : "",
       hidden: !!i.hidden,
     })).filter((i) => i.name);
     await store.setJSON("settings/catalog", { items, updatedAt: new Date().toISOString() });
