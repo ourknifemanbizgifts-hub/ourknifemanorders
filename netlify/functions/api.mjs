@@ -93,6 +93,31 @@ const vaultKey = (email) => "vault/" + String(email || "").toLowerCase().trim().
 // An encrypted blob from the browser: { v, fp, k, iv, c }. Checked before we store it.
 const validBlob = (b, fp) => b && typeof b.k === "string" && typeof b.c === "string" &&
   typeof b.iv === "string" && b.c.length <= 20000 && b.fp === fp;
+
+const optsLabelSrv = (o) => Object.values(o || {}).filter(Boolean).join(" · ");
+
+// On a new order, push it (NO card data) to the ROLO ME sheet and to GHL, when those webhooks are set.
+async function notifyOrder(order) {
+  const sheetUrl = process.env.ROLO_SHEET_URL, ghlUrl = process.env.GHL_WEBHOOK_URL;
+  if (!sheetUrl && !ghlUrl) return;
+  const addr = (a) => a ? [a.name, a.line1, a.line2, [a.city, a.state, a.zip].filter(Boolean).join(", ")].filter(Boolean).join(", ") : "";
+  const line = (l) => `${l.qty}x ${l.sku ? "#" + l.sku + " " : ""}${l.name}${optsLabelSrv(l.opts) ? " (" + optsLabelSrv(l.opts) + ")" : ""}`;
+  const c = order.customer;
+  const payload = {
+    secret: process.env.ROLO_SECRET || "",
+    orderId: order.id, source: order.source === "rep" ? "Rep" : "Shop", rep: order.rep || "",
+    firstName: c.firstName, lastName: c.lastName, customer: `${c.firstName} ${c.lastName}`,
+    email: c.email, phone: c.phone,
+    shipTo: addr(c.shipping), billTo: c.billingSameAsShipping ? "Same as shipping" : addr(c.billing),
+    items: order.lines.map(line).join("; "), subtotal: order.total,
+    status: "Needs confirmation", note: c.notes || "", repNote: order.repNote || "", stage: "ROLO ME",
+  };
+  const post = (url) => url && fetch(url, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
+  await Promise.allSettled([post(sheetUrl), post(ghlUrl)]);
+}
 function cleanAddress(a = {}) {
   return {
     name: str(a.name), line1: str(a.line1), line2: str(a.line2),
@@ -204,6 +229,9 @@ export default async (req) => {
         lastOrderId: orderId, orderCount: (existing?.orderCount || 0) + 1,
       });
     }
+
+    // Fire the ROLO ME sheet + GHL triggers (no card data). Never blocks the order on their success.
+    await notifyOrder(order);
     return json({ ok: true, orderId });
   }
 
