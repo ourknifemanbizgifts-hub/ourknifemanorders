@@ -374,6 +374,10 @@ $("#csv-import").onclick = () => {
     nosheathPrice: parseFloat(String(r[9] || "").replace(/[$,]/g, "")) || 0,
     camoPrice: parseFloat(String(r[10] || "").replace(/[$,]/g, "")) || 0,
     block: /^(y|yes|true|1)$/i.test((r[11] || "").trim()), hand: /^(y|yes|true|1)$/i.test((r[12] || "").trim()),
+    swap: (r[13] || "").trim() && (r[16] || "").trim() ? {
+      label: (r[13] || "").trim(), def: (r[14] || "").trim(), alt: (r[15] || "").trim(),
+      sku: (r[16] || "").trim(), price: parseFloat(String(r[17] || "").replace(/[$,]/g, "")) || 0,
+    } : null,
     hidden: false,
   })).filter((i) => i.name);
   if (!imported.length) return toast("No rows found");
@@ -387,8 +391,8 @@ $("#csv-import").onclick = () => {
   if (confirm(`${mode === "replace" ? "Replace the catalog with" : "Add/update"} ${imported.length} products?`)) saveCatalog(items);
 };
 $("#csv-export").onclick = () => {
-  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image", "sheath", "edge", "nosheath_price", "camo_price", "block", "hand"],
-    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image, i.sheath ? "yes" : "", i.edge ? "yes" : "", i.nosheathPrice || "", i.camoPrice || "", i.block ? "yes" : "", i.hand ? "yes" : ""])]);
+  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image", "sheath", "edge", "nosheath_price", "camo_price", "block", "hand", "swap_label", "swap_default", "swap_alt", "swap_sku", "swap_price"],
+    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image, i.sheath ? "yes" : "", i.edge ? "yes" : "", i.nosheathPrice || "", i.camoPrice || "", i.block ? "yes" : "", i.hand ? "yes" : "", i.swap?.label || "", i.swap?.def || "", i.swap?.alt || "", i.swap?.sku || "", i.swap?.price || ""])]);
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "catalog.csv" });
   document.body.append(a); a.click(); a.remove();
 };

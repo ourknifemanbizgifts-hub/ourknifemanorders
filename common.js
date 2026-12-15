@@ -44,7 +44,7 @@ const SWATCH = {
   "pearl (white)": "#efe9dc", "pearl": "#efe9dc", "white": "#efe9dc",
   "red": "#b01722", "blue": "#1f6fb2", "gray": "#8a8d91", "grey": "#8a8d91",
   "orange": "#e8571f",
-  "honey": "linear-gradient(135deg,#e0ac63,#c9893f)", "cherry finish": "linear-gradient(135deg,#7a3322,#4e1d14)",
+  "honey": "linear-gradient(135deg,#f0dcb0,#dcc08a)", "cherry finish": "linear-gradient(135deg,#7a3322,#4e1d14)",
   "green camo": "linear-gradient(135deg,#3b4a2b,#75854b 48%,#2b3822)",
   "pink camo": "linear-gradient(135deg,#7a3a5f,#d98ab5 48%,#4f2440)",
   "orange camo": "linear-gradient(135deg,#7a4718,#e0954a 48%,#4f2d10)",
@@ -64,11 +64,14 @@ export function imageFor(item, opts) {
   if (!base) return item.image;
   const h = (opts.Handle || "").toLowerCase();
   const digits = base.match(/^\d+/)?.[0] || base;
-  if (item.edge) return `/img/${digits}${/camo/.test(h) ? "GC" : "BK"}.jpg`;
+  // Outdoor handle colors each have their own photo code.
+  const OUTCODE = { "black": "BK", "orange": "H", "green camo": "GC", "pink camo": "PC", "orange camo": "HC", "blue camo": "NC" };
+  if (item.edge && OUTCODE[h]) return `/img/${digits}${OUTCODE[h]}.jpg`;
   const suffix = base.slice(digits.length);
-  if (/^[CWR]/.test(suffix)) {  // knife/tool code like 1725CSH, 1722C -> swap the handle letter
+  const cherry = item.block && opts.Block === "Cherry Finish";  // cherry-finish block adds an R
+  if (/^[CWR]/.test(suffix)) {  // knife/set code like 1725CSH, 1722C, 2018C -> swap handle letter (+R for cherry)
     const letter = /pearl|white/.test(h) ? "W" : /red/.test(h) ? "R" : "C";
-    return `/img/${digits}${letter}${suffix.slice(1)}.jpg`;
+    return `/img/${digits}${letter}${suffix.slice(1)}${cherry ? "R" : ""}.jpg`;
   }
   if (h === "red") return `/img/${digits}R.jpg`;        // e.g. cutting board 125 -> 125R
   if (h === "gray" || h === "grey") return `/img/${digits}.jpg`;
@@ -91,21 +94,28 @@ export function pickSwatch(sw) {
 // Keep the card's shown price in step with the selected options.
 export function updateCardPrice(card, item) {
   if (!item) return;
-  const el = $(".price", card);
-  if (el) el.textContent = money(effPrice(item, readOpts(card, item)));
+  const opts = readOpts(card, item);
+  const pe = $(".price", card); if (pe) pe.textContent = money(effPrice(item, opts));
+  const se = $(".sku", card); if (se && item.sku) se.textContent = "#" + effSku(item, opts);
 }
 export const optsLabel = (opts) => Object.values(opts || {}).filter(Boolean).join(" · ");
 
-// Price for the chosen options: without-sheath and camo handles have their own prices.
+// Price for the chosen options: a set's table/steak-knife toggle, without-sheath, and camo handles each have their own price.
 export function effPrice(item, opts = {}) {
+  if (item.swap && opts[item.swap.label] === item.swap.alt && item.swap.price > 0) return item.swap.price;
   if (item.sheath && opts.Sheath === "Without sheath" && item.nosheathPrice > 0) return item.nosheathPrice;
   if (item.edge && /camo/i.test(opts.Handle || "") && item.camoPrice > 0) return item.camoPrice;
   return item.price;
 }
+// Item number for the chosen options: a toggle set swaps to its alternate item number.
+export function effSku(item, opts = {}) {
+  if (item.swap && opts[item.swap.label] === item.swap.alt && item.swap.sku) return item.swap.sku;
+  return item.sku;
+}
 
 export const lineKey = (l) => `${l.id}|${JSON.stringify(l.opts || {})}|${l.custom ? "c" : ""}`;
 export function addLine(lines, item, opts = {}, qty = 1) {
-  const nl = { id: item.id, sku: item.sku, name: item.name, price: item.custom ? item.price : effPrice(item, opts), opts, qty, custom: !!item.custom };
+  const nl = { id: item.id, sku: item.custom ? item.sku : effSku(item, opts), name: item.name, price: item.custom ? item.price : effPrice(item, opts), opts, qty, custom: !!item.custom };
   const found = lines.find((l) => lineKey(l) === lineKey(nl));
   if (found) found.qty = Math.min(99, found.qty + qty);
   else lines.push(nl);
@@ -118,6 +128,7 @@ export function cardHTML(i) {
     : (i.colors?.length === 1 ? `<div class="muted small onecolor">Color: ${esc(i.colors[0])}</div>` : "");
   const block = i.block ? swatchRow("Block", ["Honey", "Cherry Finish"], "Block") : "";
   const sel = [];
+  if (i.swap) sel.push([i.swap.label, [i.swap.def, i.swap.alt]]);
   if (i.sheath) sel.push(["Sheath", ["With sheath", "Without sheath"]]);
   if (i.edge) sel.push(["Edge", ["Double-D Edge", "Straight Edge"]]);
   if (i.hand) sel.push(["Hand", ["Right-handed", "Left-handed"]]);
