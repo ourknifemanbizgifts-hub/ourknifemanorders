@@ -112,6 +112,7 @@ async function notifyOrder(order) {
     email: c.email, phone: c.phone,
     shipTo: addr(c.shipping), billTo: c.billingSameAsShipping ? "Same as shipping" : addr(c.billing),
     items: order.lines.map(line).join("; "), subtotal: order.total,
+    estimatedTax: order.estimatedTax || 0, grandTotal: order.grandTotal || order.total,
     status: "Needs confirmation", note: c.notes || "", repNote: order.repNote || "", stage: "ROLO ME",
   };
   const post = (url) => url && fetch(url, {
@@ -119,6 +120,24 @@ async function notifyOrder(order) {
     body: JSON.stringify(payload), signal: AbortSignal.timeout(5000),
   }).catch(() => {});
   await Promise.allSettled([post(sheetUrl), post(ghlUrl)]);
+}
+
+// Estimated combined sales-tax rate for a ZIP, via the API Ninjas Sales Tax API. Cached 30 days per ZIP.
+// Returns 0 when no key is set or the lookup fails, so checkout still works.
+async function taxRateFor(store, zip) {
+  zip = String(zip || "").replace(/\D/g, "").slice(0, 5);
+  const key = process.env.TAX_API_KEY;
+  if (zip.length !== 5 || !key) return 0;
+  const cacheKey = `tax/${zip}`;
+  const cached = await store.get(cacheKey, { type: "json" });
+  if (cached && Date.now() - cached.at < 30 * 864e5) return cached.rate;
+  try {
+    const r = await fetch(`https://api.api-ninjas.com/v1/salestax?zip_code=${zip}`, { headers: { "X-Api-Key": key }, signal: AbortSignal.timeout(5000) });
+    const data = await r.json();
+    const rate = Array.isArray(data) && data[0] ? Number(data[0].total_rate) : NaN;
+    if (!isNaN(rate) && rate >= 0 && rate < 0.2) { await store.setJSON(cacheKey, { rate, at: Date.now() }); return rate; }
+  } catch {}
+  return cached ? cached.rate : 0;
 }
 function cleanAddress(a = {}) {
   return {
@@ -144,6 +163,10 @@ export default async (req) => {
       getCatalog(), getSite(), store.get("settings/publickey", { type: "json" }),
     ]);
     return json({ catalog, site, publicKey: key ? { jwk: key.jwk, fingerprint: key.fingerprint } : null });
+  }
+
+  if (path === "tax" && method === "GET") {
+    return json({ rate: await taxRateFor(store, url.searchParams.get("zip")) });
   }
 
   // customer creates their own cart from the public shop
@@ -209,8 +232,12 @@ export default async (req) => {
       return bad("Please fill in your name, email and shipping address.");
     }
     const orderId = newId(10);
+    const sub = total(lines);
+    const taxRate = await taxRateFor(store, customer.shipping.zip);
+    const estimatedTax = Math.round(sub * taxRate * 100) / 100;
     const order = {
-      id: orderId, cartId: cart.id, source: cart.source, rep: cart.rep, lines, total: total(lines),
+      id: orderId, cartId: cart.id, source: cart.source, rep: cart.rep, lines, total: sub,
+      taxRate, estimatedTax, grandTotal: Math.round((sub + estimatedTax) * 100) / 100,
       repNote: cart.note || "", customer, payment: enc, cardLast4: str(body.cardLast4, 4),
       cardBrand: str(body.cardBrand, 20), status: "new",
       submittedAt: new Date().toISOString(),
