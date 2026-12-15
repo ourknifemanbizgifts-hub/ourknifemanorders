@@ -60,16 +60,21 @@ function priceLines(lines, catalog, allowCustom) {
     const item = byId.get(l.id);
     if (!item) continue;
     const opts = cleanOpts(item, l.opts);
-    out.push({ id: item.id, sku: item.sku, name: item.name, price: effPrice(item, opts), opts, qty });
+    out.push({ id: item.id, sku: effSku(item, opts), name: item.name, price: effPrice(item, opts), opts, qty });
   }
   return out;
 }
 
-// Price for the chosen options: without-sheath and camo handles have their own prices.
+// Price / item number for the chosen options (set toggle, without-sheath, camo handle).
 function effPrice(item, opts) {
+  if (item.swap && opts[item.swap.label] === item.swap.alt && item.swap.price > 0) return item.swap.price;
   if (item.sheath && opts.Sheath === "Without sheath" && item.nosheathPrice > 0) return item.nosheathPrice;
   if (item.edge && /camo/i.test(opts.Handle || "") && item.camoPrice > 0) return item.camoPrice;
   return item.price;
+}
+function effSku(item, opts) {
+  if (item.swap && opts[item.swap.label] === item.swap.alt && item.swap.sku) return item.swap.sku;
+  return item.sku;
 }
 
 // Keep only the option choices this item actually offers, each a valid value for its group.
@@ -80,6 +85,7 @@ function cleanOpts(item, opts) {
   }
   const out = {};
   if (item.colors?.length) out.Handle = item.colors.includes(o.Handle) ? o.Handle : item.colors[0];
+  if (item.swap) out[item.swap.label] = [item.swap.def, item.swap.alt].includes(o[item.swap.label]) ? o[item.swap.label] : item.swap.def;
   if (item.block) out.Block = ["Honey", "Cherry Finish"].includes(o.Block) ? o.Block : "Honey";
   if (item.sheath) out.Sheath = ["With sheath", "Without sheath"].includes(o.Sheath) ? o.Sheath : "With sheath";
   if (item.edge) out.Edge = ["Double-D Edge", "Straight Edge"].includes(o.Edge) ? o.Edge : "Double-D Edge";
@@ -348,6 +354,10 @@ export default async (req) => {
       sheath: !!i.sheath, edge: !!i.edge, block: !!i.block, hand: !!i.hand,
       nosheathPrice: Math.max(0, Math.round(Number(i.nosheathPrice) * 100) / 100 || 0),
       camoPrice: Math.max(0, Math.round(Number(i.camoPrice) * 100) / 100 || 0),
+      swap: (i.swap && i.swap.label && i.swap.sku) ? {
+        label: str(i.swap.label, 40), def: str(i.swap.def, 40), alt: str(i.swap.alt, 40),
+        sku: str(i.swap.sku, 40), price: Math.max(0, Math.round(Number(i.swap.price) * 100) / 100 || 0),
+      } : null,
       hidden: !!i.hidden,
     })).filter((i) => i.name);
     await store.setJSON("settings/catalog", { items, updatedAt: new Date().toISOString() });
