@@ -371,6 +371,7 @@ $("#csv-import").onclick = () => {
     sheath: /^(y|yes|true|1)$/i.test((r[7] || "").trim()), edge: /^(y|yes|true|1)$/i.test((r[8] || "").trim()),
     nosheathPrice: parseFloat(String(r[9] || "").replace(/[$,]/g, "")) || 0,
     camoPrice: parseFloat(String(r[10] || "").replace(/[$,]/g, "")) || 0,
+    block: /^(y|yes|true|1)$/i.test((r[11] || "").trim()), hand: /^(y|yes|true|1)$/i.test((r[12] || "").trim()),
     hidden: false,
   })).filter((i) => i.name);
   if (!imported.length) return toast("No rows found");
@@ -384,8 +385,8 @@ $("#csv-import").onclick = () => {
   if (confirm(`${mode === "replace" ? "Replace the catalog with" : "Add/update"} ${imported.length} products?`)) saveCatalog(items);
 };
 $("#csv-export").onclick = () => {
-  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image", "sheath", "edge", "nosheath_price", "camo_price"],
-    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image, i.sheath ? "yes" : "", i.edge ? "yes" : "", i.nosheathPrice || "", i.camoPrice || ""])]);
+  const csv = toCSV([["item #", "name", "price", "category", "colors", "description", "image", "sheath", "edge", "nosheath_price", "camo_price", "block", "hand"],
+    ...catalog.items.map((i) => [i.sku, i.name, i.price, i.category, i.colors.join("|"), i.description, i.image, i.sheath ? "yes" : "", i.edge ? "yes" : "", i.nosheathPrice || "", i.camoPrice || "", i.block ? "yes" : "", i.hand ? "yes" : ""])]);
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "catalog.csv" });
   document.body.append(a); a.click(); a.remove();
 };

@@ -34,29 +34,52 @@ export function optionGroups(item) {
 const fixedOpts = (item) => (item.colors?.length === 1 ? { Handle: item.colors[0] } : {});
 export function readOpts(card, item) {
   const o = { ...fixedOpts(item) };
-  const sw = $(".swatches .swatch.on", card);
-  if (sw) o.Handle = sw.dataset.val;
+  $$(".swatches", card).forEach((g) => { const on = $(".swatch.on", g); if (on) o[g.dataset.opt] = on.dataset.val; });
   $$("select[data-opt]", card).forEach((s) => (o[s.dataset.opt] = s.value));
   return o;
 }
-// A circle color for each handle name. Unknown names fall back to grey so a swatch still shows.
+// A circle color for each handle/finish name. Unknown names fall back to grey so a swatch still shows.
 const SWATCH = {
   "classic (dark)": "#2b2b2b", "classic": "#2b2b2b", "black": "#1b1b1b",
   "pearl (white)": "#efe9dc", "pearl": "#efe9dc", "white": "#efe9dc",
-  "red": "#b01722", "blue": "#1f6fb2",
+  "red": "#b01722", "blue": "#1f6fb2", "gray": "#8a8d91", "grey": "#8a8d91",
   "orange": "#e8571f",
+  "honey": "linear-gradient(135deg,#e0ac63,#c9893f)", "cherry finish": "linear-gradient(135deg,#7a3322,#4e1d14)",
   "green camo": "linear-gradient(135deg,#3b4a2b,#75854b 48%,#2b3822)",
   "pink camo": "linear-gradient(135deg,#7a3a5f,#d98ab5 48%,#4f2440)",
   "orange camo": "linear-gradient(135deg,#7a4718,#e0954a 48%,#4f2d10)",
   "blue camo": "linear-gradient(135deg,#1f567e,#5ca6cc 48%,#14384f)",
 };
 const swatchBg = (name) => SWATCH[String(name).toLowerCase()] || "#9aa0a6";
-function swatchRow(colors) {
-  return `<div class="swatches" data-opt="Handle" role="group" aria-label="Handle color">
-    <div class="swatch-label">Color: <strong>${esc(colors[0])}</strong></div>
-    <div class="swatch-row">${colors.map((c, n) =>
+function swatchRow(optName, values, label) {
+  return `<div class="swatches" data-opt="${esc(optName)}" role="group" aria-label="${esc(label)}">
+    <div class="swatch-label">${esc(label)}: <strong>${esc(values[0])}</strong></div>
+    <div class="swatch-row">${values.map((c, n) =>
       `<button type="button" class="swatch${n === 0 ? " on" : ""}" data-val="${esc(c)}" title="${esc(c)}" aria-label="${esc(c)}" style="--sw:${swatchBg(c)}"></button>`).join("")}</div>
   </div>`;
+}
+// The image code for the selected handle color. Best-effort; the card falls back to the default photo if it 404s.
+export function imageFor(item, opts) {
+  const base = (String(item.image).match(/\/img\/([A-Za-z0-9]+)\.jpg/) || [])[1];
+  if (!base) return item.image;
+  const h = (opts.Handle || "").toLowerCase();
+  const digits = base.match(/^\d+/)?.[0] || base;
+  if (item.edge) return `/img/${digits}${/camo/.test(h) ? "GC" : "BK"}.jpg`;
+  const suffix = base.slice(digits.length);
+  if (/^[CWR]/.test(suffix)) {  // knife/tool code like 1725CSH, 1722C -> swap the handle letter
+    const letter = /pearl|white/.test(h) ? "W" : /red/.test(h) ? "R" : "C";
+    return `/img/${digits}${letter}${suffix.slice(1)}.jpg`;
+  }
+  if (h === "red") return `/img/${digits}R.jpg`;        // e.g. cutting board 125 -> 125R
+  if (h === "gray" || h === "grey") return `/img/${digits}.jpg`;
+  return item.image;
+}
+export function updateCardImage(card, item) {
+  const img = $("img", card); if (!img || !item) return;
+  const want = imageFor(item, readOpts(card, item));
+  if (img.getAttribute("src") === want) return;
+  img.onerror = () => { img.onerror = null; img.src = item.image; };
+  img.src = want;
 }
 // Set the selected swatch within a card (used by both the shop and rep click handlers).
 export function pickSwatch(sw) {
@@ -91,28 +114,56 @@ export function addLine(lines, item, opts = {}, qty = 1) {
 
 // ---------- product card ----------
 export function cardHTML(i) {
-  const handle = i.colors?.length > 1 ? swatchRow(i.colors)
+  const handle = i.colors?.length > 1 ? swatchRow("Handle", i.colors, "Color")
     : (i.colors?.length === 1 ? `<div class="muted small onecolor">Color: ${esc(i.colors[0])}</div>` : "");
+  const block = i.block ? swatchRow("Block", ["Honey", "Cherry Finish"], "Block") : "";
   const sel = [];
   if (i.sheath) sel.push(["Sheath", ["With sheath", "Without sheath"]]);
   if (i.edge) sel.push(["Edge", ["Double-D Edge", "Straight Edge"]]);
+  if (i.hand) sel.push(["Hand", ["Right-handed", "Left-handed"]]);
   const selects = sel.length
     ? `<div class="opts">${sel.map(([name, vals]) =>
         `<label class="opt"><span>${esc(name)}</span><select data-opt="${esc(name)}" aria-label="${esc(name)}">${vals.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>`).join("")}</div>`
     : "";
   return `<article class="card" data-id="${esc(i.id)}">
-    ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : `<div class="ph">${esc(i.category)}</div>`}
+    ${i.image ? `<button class="card-img" aria-label="View ${esc(i.name)} larger"><img src="${esc(i.image)}" alt="${esc(i.name)}" loading="lazy"><span class="zoom">⤢</span></button>` : `<div class="ph">${esc(i.category)}</div>`}
     <div class="card-body">
       <div class="sku">${i.sku ? "#" + esc(i.sku) : ""}</div>
       <h3>${esc(i.name)}</h3>
       ${i.description ? `<p class="desc">${esc(i.description)}</p>` : ""}
       <div class="card-foot"><span class="price">${money(i.price)}</span></div>
-      ${handle}${selects}
+      ${handle}${block}${selects}
       <button class="btn add">Add to cart</button>
     </div></article>`;
 }
 
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+// Click a product photo to open a larger view with the same options and add-to-cart.
+export function openProductModal(item, onAdd) {
+  document.getElementById("pmodal")?.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "pmodal"; wrap.className = "pmodal";
+  wrap.innerHTML = `<div class="pmodal-box" role="dialog" aria-modal="true" aria-label="${esc(item.name)}">
+    <button class="pmodal-close" aria-label="Close">×</button>
+    <div class="pmodal-img">${item.image ? `<img src="${esc(item.image)}" alt="${esc(item.name)}">` : `<div class="ph">${esc(item.category)}</div>`}</div>
+    <div class="pmodal-body">${cardHTML(item)}</div>
+  </div>`;
+  document.body.append(wrap);
+  document.body.style.overflow = "hidden";
+  const card = $(".card", wrap), bigImg = $(".pmodal-img img", wrap);
+  const close = () => { wrap.remove(); document.body.style.overflow = ""; };
+  const syncBig = () => { if (!bigImg) return; const want = imageFor(item, readOpts(card, item)); bigImg.onerror = () => { bigImg.onerror = null; bigImg.src = item.image; }; bigImg.src = want; };
+  wrap.addEventListener("click", (e) => {
+    if (e.target === wrap || e.target.closest(".pmodal-close")) return close();
+    const sw = e.target.closest(".swatch");
+    if (sw) { pickSwatch(sw); updateCardPrice(card, item); syncBig(); return; }
+    if (e.target.closest(".card-img")) return;
+    if (e.target.closest(".add")) { onAdd(item, readOpts(card, item)); close(); }
+  });
+  wrap.addEventListener("change", () => { updateCardPrice(card, item); syncBig(); });
+  document.addEventListener("keydown", function onKey(ev) { if (ev.key === "Escape") { close(); document.removeEventListener("keydown", onKey); } });
+}
 
 // Rep view: search box, category chips, one grid.
 export function renderCatalog(root, items, onAdd) {
@@ -136,16 +187,23 @@ export function renderCatalog(root, items, onAdd) {
     const b = e.target.closest(".chip"); if (!b) return;
     $$(".chip", root).forEach((c) => c.classList.toggle("on", c === b)); cat = b.dataset.cat; draw();
   });
-  grid.addEventListener("click", (e) => {
+  wireGrid(grid, items, onAdd);
+}
+
+// Shared card interactions: swatch pick (updates price + photo), zoom to the enlarge modal, add to cart.
+function wireGrid(container, items, onAdd) {
+  const itemOf = (el) => items.find((i) => i.id === el.closest(".card").dataset.id);
+  container.addEventListener("click", (e) => {
     const sw = e.target.closest(".swatch");
-    if (sw) { pickSwatch(sw); return updateCardPrice(sw.closest(".card"), items.find((i) => i.id === sw.closest(".card").dataset.id)); }
+    if (sw) { const card = sw.closest(".card"), item = itemOf(sw); pickSwatch(sw); updateCardPrice(card, item); updateCardImage(card, item); return; }
+    const zoom = e.target.closest(".card-img");
+    if (zoom) return openProductModal(itemOf(zoom), onAdd);
     if (!e.target.closest(".add")) return;
     const card = e.target.closest(".card");
-    const item = items.find((i) => i.id === card.dataset.id);
-    onAdd(item, readOpts(card, item));
+    onAdd(itemOf(card), readOpts(card, itemOf(card)));
   });
-  grid.addEventListener("change", (e) => {
-    const card = e.target.closest(".card"); if (card) updateCardPrice(card, items.find((i) => i.id === card.dataset.id));
+  container.addEventListener("change", (e) => {
+    const card = e.target.closest(".card"); if (card) { updateCardPrice(card, itemOf(card)); updateCardImage(card, itemOf(card)); }
   });
 }
 
@@ -177,17 +235,7 @@ export function renderSectioned(root, items, onAdd) {
     });
     $(".no-match", root).classList.toggle("hidden", any);
   });
-  root.addEventListener("click", (e) => {
-    const sw = e.target.closest(".swatch");
-    if (sw) { pickSwatch(sw); return updateCardPrice(sw.closest(".card"), items.find((i) => i.id === sw.closest(".card").dataset.id)); }
-    if (!e.target.closest(".add")) return;
-    const card = e.target.closest(".card");
-    const item = items.find((i) => i.id === card.dataset.id);
-    onAdd(item, readOpts(card, item));
-  });
-  root.addEventListener("change", (e) => {
-    const card = e.target.closest(".card"); if (card) updateCardPrice(card, items.find((i) => i.id === card.dataset.id));
-  });
+  wireGrid(root, items, onAdd);
   return cats.map((c) => ({ name: c, slug: slug(c) }));
 }
 

@@ -143,8 +143,9 @@ body.shop header.top { position: static; }
 html { scroll-behavior: smooth; }
 .cat-section { scroll-margin-top: 60px; padding-top: 8px; }
 .cat-section > h2 { border-bottom: 2px solid var(--line); padding-bottom: 6px; margin: 18px 0 14px; }
-.to-top { display: inline-block; margin: 8px 0 20px; font-size: .9rem; color: var(--navy); text-decoration: none; }
-.to-top:hover { text-decoration: underline; }
+.to-top { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 26px; padding: 11px 22px; font-family: Oswald, Arial, sans-serif; font-size: 1.05rem; color: #fff; background: var(--navy); border-radius: 999px; text-decoration: none; }
+.to-top::after { content: "↑"; font-size: 1.3rem; line-height: 1; }
+.to-top:hover { background: var(--navy-dark); }
 .shop-search { margin-bottom: 8px; }
 .shop-search input { max-width: 360px; }
 body.shop .sticky { top: 60px; }
@@ -162,3 +163,23 @@ body.shop .sticky { top: 60px; }
 .swatch { width: 28px; height: 28px; border-radius: 50%; background: var(--sw); border: 1px solid rgba(0,0,0,.18); cursor: pointer; padding: 0; box-shadow: inset 0 0 0 2px #fff; outline: 2px solid transparent; transition: outline-color .1s; }
 .swatch.on { outline-color: var(--navy); }
 .swatch:focus-visible { outline-color: var(--navy); }
+
+/* ---------- card image button + zoom ---------- */
+.card-img { position: relative; display: block; width: 100%; padding: 0; border: 0; background: #faf9f7; cursor: zoom-in; }
+.card-img img { width: 100%; aspect-ratio: 4/3; object-fit: contain; display: block; }
+.card-img .zoom { position: absolute; right: 8px; bottom: 8px; width: 28px; height: 28px; border-radius: 50%; background: rgba(18,58,99,.85); color: #fff; display: grid; place-items: center; font-size: .9rem; opacity: 0; transition: opacity .12s; }
+.card-img:hover .zoom, .card-img:focus-visible .zoom { opacity: 1; }
+
+/* ---------- enlarge modal ---------- */
+.pmodal { position: fixed; inset: 0; z-index: 60; background: rgba(20,28,38,.6); display: grid; place-items: center; padding: 16px; padding-top: calc(16px + env(safe-area-inset-top)); }
+.pmodal-box { position: relative; background: var(--panel); border-radius: 14px; max-width: 880px; width: 100%; max-height: 92vh; overflow: auto; display: grid; grid-template-columns: 1.1fr 1fr; }
+.pmodal-close { position: absolute; top: 10px; right: 12px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.2); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.pmodal-img { background: #faf9f7; display: grid; place-items: center; padding: 20px; }
+.pmodal-img img { width: 100%; max-height: 70vh; object-fit: contain; }
+.pmodal-img .ph { aspect-ratio: 4/3; width: 100%; display: grid; place-items: center; color: var(--muted); }
+.pmodal-body { padding: 22px; }
+.pmodal-body .card { border: 0; }
+.pmodal-body .card-img { display: none; }
+.pmodal-body .card h3 { font-size: 1.3rem; }
+.pmodal-body .price { font-size: 1.25rem; }
+@media (max-width: 680px) { .pmodal-box { grid-template-columns: 1fr; } .pmodal-img img { max-height: 40vh; } }
