@@ -159,6 +159,8 @@ function drawOrders() {
           <h3>Items</h3>
           ${o.lines.map((l) => `<div class="small">${l.qty} × ${l.sku ? "#" + esc(l.sku) + " " : ""}${esc(l.name)}${optsLabel(l.opts) ? " (" + esc(optsLabel(l.opts)) + ")" : ""} · ${money(l.price * l.qty)}</div>`).join("")}
           <div class="totals" style="font-size:1rem"><span>Subtotal</span><span>${money(o.total)}</span></div>
+          ${o.estimatedTax ? `<div class="small muted" style="display:flex;justify-content:space-between"><span>Est. tax (${((o.taxRate || 0) * 100).toFixed(2)}%)</span><span>${money(o.estimatedTax)}</span></div>
+          <div class="small" style="display:flex;justify-content:space-between;font-weight:600"><span>Est. total</span><span>${money(o.grandTotal)}</span></div>` : ""}
           ${o.repNote ? `<p class="small muted">Rep note: ${esc(o.repNote)}</p>` : ""}
           ${o.customer.notes ? `<p class="small"><strong>Customer note:</strong> ${esc(o.customer.notes)}</p>` : ""}
         </div>

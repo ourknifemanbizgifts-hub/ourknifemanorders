@@ -14,6 +14,7 @@ const addrHTML = (p) => `
   </div>`;
 $$("[data-addr]").forEach((el) => (el.innerHTML = addrHTML(el.dataset.addr)));
 const readAddr = (p) => Object.fromEntries(["name", "line1", "line2", "city", "state", "zip"].map((k) => [k, $(`#${p}-${k}`).value.trim()]));
+$("#shipping-zip").addEventListener("input", lookupTax);
 
 $("#same").addEventListener("change", (e) => $("#billing-wrap").classList.toggle("hidden", e.target.checked));
 $("#ccnum").addEventListener("input", (e) => {
@@ -27,9 +28,32 @@ $("#ccexp").addEventListener("input", (e) => {
 });
 $("#cccvc").addEventListener("input", (e) => (e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4)));
 
+let taxRate = 0;
 function draw() {
   renderLines($("#lines"), lines, { editable: cart.editable !== false, onChange: draw });
-  $("#subtotal").textContent = money(linesTotal(lines));
+  const sub = linesTotal(lines);
+  $("#subtotal").textContent = money(sub);
+  if (taxRate > 0) {
+    const tax = Math.round(sub * taxRate * 100) / 100;
+    $("#tax-label").textContent = `Estimated sales tax (${(taxRate * 100).toFixed(2)}%)`;
+    $("#tax").textContent = money(tax);
+    $("#grand").textContent = money(sub + tax);
+    $(".taxrow").classList.remove("hidden"); $(".grand").classList.remove("hidden");
+  } else {
+    $(".taxrow").classList.add("hidden"); $(".grand").classList.add("hidden");
+  }
+}
+
+// Look up the tax rate for the shipping ZIP (debounced) and refresh the totals.
+let taxTimer;
+function lookupTax() {
+  const zip = ($("#shipping-zip")?.value || "").replace(/\D/g, "").slice(0, 5);
+  clearTimeout(taxTimer);
+  if (zip.length !== 5) { taxRate = 0; return draw(); }
+  taxTimer = setTimeout(async () => {
+    try { const { rate } = await api("tax?zip=" + zip); taxRate = Number(rate) || 0; } catch { taxRate = 0; }
+    draw();
+  }, 400);
 }
 
 function fail(msg) { const e = $("#err"); e.textContent = msg; e.classList.remove("hidden"); e.scrollIntoView({ block: "center" }); }
