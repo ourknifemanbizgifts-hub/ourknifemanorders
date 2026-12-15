@@ -80,8 +80,10 @@ function cleanOpts(item, opts) {
   }
   const out = {};
   if (item.colors?.length) out.Handle = item.colors.includes(o.Handle) ? o.Handle : item.colors[0];
+  if (item.block) out.Block = ["Honey", "Cherry Finish"].includes(o.Block) ? o.Block : "Honey";
   if (item.sheath) out.Sheath = ["With sheath", "Without sheath"].includes(o.Sheath) ? o.Sheath : "With sheath";
   if (item.edge) out.Edge = ["Double-D Edge", "Straight Edge"].includes(o.Edge) ? o.Edge : "Double-D Edge";
+  if (item.hand) out.Hand = ["Right-handed", "Left-handed"].includes(o.Hand) ? o.Hand : "Right-handed";
   return out;
 }
 
@@ -316,7 +318,7 @@ export default async (req) => {
       colors: (Array.isArray(i.colors) ? i.colors : []).map((c) => str(c, 30)).filter(Boolean).slice(0, 8),
       description: str(i.description, 300),
       image: /^(https:\/\/|\/img\/[A-Za-z0-9]{1,16}\.jpg)/.test(i.image || "") ? str(i.image, 400) : "",
-      sheath: !!i.sheath, edge: !!i.edge,
+      sheath: !!i.sheath, edge: !!i.edge, block: !!i.block, hand: !!i.hand,
       nosheathPrice: Math.max(0, Math.round(Number(i.nosheathPrice) * 100) / 100 || 0),
       camoPrice: Math.max(0, Math.round(Number(i.camoPrice) * 100) / 100 || 0),
       hidden: !!i.hidden,
